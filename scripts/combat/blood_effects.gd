@@ -7,6 +7,8 @@ const COLOR := Color(0.55, 0.0, 0.0)
 
 static func spawn_burst(parent: Node, position: Vector3, direction: Vector3) -> void:
 	var particles := CPUParticles3D.new()
+	# Stay idle until configured and placed, otherwise the one-shot burst is lost.
+	particles.emitting = false
 	var cube := BoxMesh.new()
 	cube.size = Vector3.ONE * 0.035
 	cube.material = _material()
