@@ -1,0 +1,221 @@
+[gd_scene load_steps=27 format=3]
+
+[ext_resource type="Script" path="res://scripts/npc/npc.gd" id="e0"]
+[ext_resource type="Script" path="res://scripts/combat/health_component.gd" id="e1"]
+[ext_resource type="Script" path="res://scripts/combat/hitbox.gd" id="e2"]
+
+[sub_resource type="StandardMaterial3D" id="s0"]
+albedo_color = Color(0.85, 0.65, 0.52, 1)
+
+[sub_resource type="StandardMaterial3D" id="s1"]
+albedo_color = Color(0.25, 0.35, 0.5, 1)
+
+[sub_resource type="StandardMaterial3D" id="s2"]
+albedo_color = Color(0.16, 0.16, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="s3"]
+albedo_color = Color(0.08, 0.06, 0.05, 1)
+
+[sub_resource type="CapsuleShape3D" id="s4"]
+radius = 0.3
+height = 1.8
+
+[sub_resource type="BoxShape3D" id="s5"]
+size = Vector3(0.24, 0.28, 0.24)
+
+[sub_resource type="SphereMesh" id="s6"]
+material = SubResource("s0")
+radius = 0.13
+height = 0.29
+
+[sub_resource type="BoxShape3D" id="s7"]
+size = Vector3(0.44, 0.66, 0.24)
+
+[sub_resource type="BoxMesh" id="s8"]
+material = SubResource("s1")
+size = Vector3(0.44, 0.42, 0.24)
+
+[sub_resource type="BoxMesh" id="s9"]
+material = SubResource("s2")
+size = Vector3(0.38, 0.24, 0.22)
+
+[sub_resource type="BoxMesh" id="s10"]
+material = SubResource("s0")
+size = Vector3(0.11, 0.1, 0.11)
+
+[sub_resource type="BoxShape3D" id="s11"]
+size = Vector3(0.13, 0.7, 0.13)
+
+[sub_resource type="BoxMesh" id="s12"]
+material = SubResource("s1")
+size = Vector3(0.13, 0.42, 0.13)
+
+[sub_resource type="BoxMesh" id="s13"]
+material = SubResource("s0")
+size = Vector3(0.1, 0.28, 0.1)
+
+[sub_resource type="BoxShape3D" id="s14"]
+size = Vector3(0.17, 0.84, 0.18)
+
+[sub_resource type="BoxMesh" id="s15"]
+material = SubResource("s2")
+size = Vector3(0.17, 0.78, 0.18)
+
+[sub_resource type="BoxMesh" id="s16"]
+material = SubResource("s3")
+size = Vector3(0.17, 0.08, 0.28)
+
+[sub_resource type="BoxShape3D" id="s17"]
+size = Vector3(0.13, 0.7, 0.13)
+
+[sub_resource type="BoxMesh" id="s18"]
+material = SubResource("s1")
+size = Vector3(0.13, 0.42, 0.13)
+
+[sub_resource type="BoxMesh" id="s19"]
+material = SubResource("s0")
+size = Vector3(0.1, 0.28, 0.1)
+
+[sub_resource type="BoxShape3D" id="s20"]
+size = Vector3(0.17, 0.84, 0.18)
+
+[sub_resource type="BoxMesh" id="s21"]
+material = SubResource("s2")
+size = Vector3(0.17, 0.78, 0.18)
+
+[sub_resource type="BoxMesh" id="s22"]
+material = SubResource("s3")
+size = Vector3(0.17, 0.08, 0.28)
+
+[node name="Npc" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("e0")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("s4")
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("e1")
+
+[node name="Body" type="Node3D" parent="."]
+
+[node name="Head" type="Area3D" parent="Body" node_paths=PackedStringArray("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.64, 0)
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("e2")
+part = 0
+health = NodePath("../../Health")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/Head"]
+shape = SubResource("s5")
+
+[node name="Mesh" type="MeshInstance3D" parent="Body/Head"]
+mesh = SubResource("s6")
+
+[node name="Torso" type="Area3D" parent="Body" node_paths=PackedStringArray("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.17, 0)
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("e2")
+part = 1
+health = NodePath("../../Health")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/Torso"]
+shape = SubResource("s7")
+
+[node name="Chest" type="MeshInstance3D" parent="Body/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
+mesh = SubResource("s8")
+
+[node name="Hips" type="MeshInstance3D" parent="Body/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.21, 0)
+mesh = SubResource("s9")
+
+[node name="Neck" type="MeshInstance3D" parent="Body/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+mesh = SubResource("s10")
+
+[node name="LeftArm" type="Area3D" parent="Body" node_paths=PackedStringArray("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.12, 0)
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("e2")
+part = 2
+health = NodePath("../../Health")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/LeftArm"]
+shape = SubResource("s11")
+
+[node name="Sleeve" type="MeshInstance3D" parent="Body/LeftArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
+mesh = SubResource("s12")
+
+[node name="Forearm" type="MeshInstance3D" parent="Body/LeftArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.21, 0)
+mesh = SubResource("s13")
+
+[node name="LeftLeg" type="Area3D" parent="Body" node_paths=PackedStringArray("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0.42, 0)
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("e2")
+part = 3
+health = NodePath("../../Health")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/LeftLeg"]
+shape = SubResource("s14")
+
+[node name="Mesh" type="MeshInstance3D" parent="Body/LeftLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+mesh = SubResource("s15")
+
+[node name="Shoe" type="MeshInstance3D" parent="Body/LeftLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.38, -0.04)
+mesh = SubResource("s16")
+
+[node name="RightArm" type="Area3D" parent="Body" node_paths=PackedStringArray("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.12, 0)
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("e2")
+part = 2
+health = NodePath("../../Health")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/RightArm"]
+shape = SubResource("s17")
+
+[node name="Sleeve" type="MeshInstance3D" parent="Body/RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
+mesh = SubResource("s18")
+
+[node name="Forearm" type="MeshInstance3D" parent="Body/RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.21, 0)
+mesh = SubResource("s19")
+
+[node name="RightLeg" type="Area3D" parent="Body" node_paths=PackedStringArray("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0.42, 0)
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("e2")
+part = 3
+health = NodePath("../../Health")
+
+[node name="Shape" type="CollisionShape3D" parent="Body/RightLeg"]
+shape = SubResource("s20")
+
+[node name="Mesh" type="MeshInstance3D" parent="Body/RightLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+mesh = SubResource("s21")
+
+[node name="Shoe" type="MeshInstance3D" parent="Body/RightLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.38, -0.04)
+mesh = SubResource("s22")
