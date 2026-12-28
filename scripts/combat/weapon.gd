@@ -14,6 +14,8 @@ const HIT_MASK: int = 1 | 4 # world | hitboxes
 var reserve := -1
 var wielder: Node3D
 var aiming := false
+var blocked := false
+var motion_spread := 0.0
 var reload_progress: float:
 	get:
 		return 1.0 - _reload_left / data.reload_time if reloading else 0.0
@@ -30,7 +32,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
-	if reloading:
+	if reloading and not blocked:
 		_reload_left -= delta
 		if _reload_left <= 0.0:
 			reloading = false
@@ -56,7 +58,7 @@ func equip(new_data: WeaponData) -> void:
 
 
 func reload() -> void:
-	if reloading or reserve == 0 or ammo == data.magazine_size:
+	if blocked or reloading or reserve == 0 or ammo == data.magazine_size:
 		return
 	reloading = true
 	_reload_left = data.reload_time
@@ -65,7 +67,7 @@ func reload() -> void:
 
 ## Shoots from `origin` along `direction`. Returns false if it could not fire.
 func try_fire(origin: Vector3, direction: Vector3, exclude: Array[RID] = []) -> bool:
-	if reloading or _cooldown > 0.0:
+	if blocked or reloading or _cooldown > 0.0:
 		return false
 	if ammo <= 0:
 		reload()
@@ -83,7 +85,7 @@ func _apply_spread(direction: Vector3) -> Vector3:
 	var side: Vector3 = direction.cross(Vector3.UP)
 	if side.length_squared() < 0.001:
 		side = direction.cross(Vector3.RIGHT)
-	var angle: float = deg_to_rad(data.spread_degrees) * sqrt(randf()) * (0.25 if aiming else 1.0)
+	var angle: float = deg_to_rad(data.spread_degrees + motion_spread if data.spread_degrees>0 else 0) * sqrt(randf()) * (0.25 if aiming else 1.0)
 	var tilted: Vector3 = direction.rotated(side.normalized(), angle)
 	return tilted.rotated(direction, randf() * TAU)
 

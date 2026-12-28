@@ -2,15 +2,21 @@ class_name StreetActor
 extends CharacterBody3D
 @onready var session: SessionEvents = get_node("/root/GameManager")
 
-enum Mode { PATROL, CHASE, FIRE, COVER, DOWN, DEAD }
+enum Mode { PATROL, CHASE, FIRE, COVER, FLEE, HELP, DEFEND, DOWN, DEAD }
 
 @export var armed := false
 @onready var rig: PedestrianRig = $Pedestrian
 @onready var health: HealthComponent = $Health
 var serial := 0
 var zones: Array[Hitbox] = []
-var stagger := 0.0
-var cry_delay := 0.0
+var _reaction := 0.0
+var _shout := 0.0
+var _patient: StreetActor
+var _aid := 0.0
+var _danger := Vector3.ZERO
+var _drip := 0.8
+var _stable := 0.0
+var _pool: MeshInstance3D
 var route := PackedVector3Array()
 var waypoint := 1
 var shelter := Vector3.ZERO
@@ -20,7 +26,6 @@ var mode := Mode.PATROL
 var _wait := 0.0
 var _stuck := 0.0
 var _cooldown := 1.1
-var _cover_left := 0.0
 var _alert := 0.0
 var _old_hp := 100.0
 var _visible_target := false
@@ -45,6 +50,7 @@ func _ready() -> void:
 		weapon = get_node("/root/WeaponManager").pistol(self,rig.grip,Vector3.ZERO,true)
 	health.set_physics_process(false)
 	health.damaged.connect(_damaged)
+	session.player_fired.connect(_hear_shot)
 	_think = 0.01 * (serial % 14)
 	_cooldown += 0.1 * (serial % 5)
 
@@ -67,39 +73,127 @@ func _zone(bone: Node3D, part: HealthComponent.Part, height: float, size: Vector
 func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 	if mode == Mode.DEAD:
 		return
-	var sound := "armor" if armed and part == HealthComponent.Part.TORSO else "body"
-	get_node("/root/SoundManager").play_at("head" if part == HealthComponent.Part.HEAD else sound,info.position)
-	if sound != "armor":
+	var audio := get_node("/root/SoundManager") as ProceduralAudio
+	var armor := armed and part == HealthComponent.Part.TORSO
+	audio.play_at("armor" if armor else ("head" if part == HealthComponent.Part.HEAD else "body"),info.position)
+	if not armor:
 		BloodEffects.spawn_burst(get_parent(),info.position,-info.direction)
-	if cry_delay <= 0:
-		get_node("/root/SoundManager").play_at("cry",info.position)
-		cry_delay = 0.85
-	rig.flinch = 1
-	_alert = 7.0
-	_wait = 0
+	if not rig.fallen:
+		visible = true
+		audio.cry(rig.head.global_position,serial)
+		mode = Mode.DOWN
+		set_physics_process(true)
+		collision_layer = 0
+		if weapon:
+			weapon.set_physics_process(false)
+		StreetRagdoll.drop(rig,info,velocity)
+		velocity = Vector3.ZERO
+		if info.source == session.player:
+			get_tree().call_group("street","witness",self,session.player.global_position)
 	if info.source == session.player:
 		session.hit_confirmed.emit(info.position,_old_hp-health.health,health.health <= 0)
 	_old_hp = health.health
-	var leg_hit := part == HealthComponent.Part.LEG
-	if health.health <= 0 or (leg_hit and rig.hurt_side != 0):
-		if not rig.fallen:
-			set_physics_process(false)
-			collision_layer = 0
-			mode = Mode.DOWN
-			if weapon:
-				weapon.set_physics_process(false)
-			StreetRagdoll.drop(rig,info,velocity)
-			create_tween().tween_interval(12).finished.connect(queue_free)
-		if health.health <= 0:
-			mode = Mode.DEAD
-			for area: Hitbox in zones:
-				area.collision_layer = 0
-	elif leg_hit:
-		rig.hurt_side = -1 if to_local(info.position).x < 0 else 1
-		stagger = 1.2
-		velocity = Vector3.ZERO
-	elif armed and health.health < 60 and _cover_left <= 0:
-		_cover_left = 4.0
+	if health.health <= 0:
+		_die()
+
+func _die() -> void:
+	mode = Mode.DEAD
+	set_physics_process(false)
+	for area: Hitbox in zones:
+		area.collision_layer = 0
+	create_tween().tween_interval(14).finished.connect(queue_free)
+
+func _bleed(delta: float) -> void:
+	if mode != Mode.DOWN:
+		return
+	# Считаем кровопотерю и после отключения контроллера движения.
+	health.tick(delta)
+	_old_hp = health.health
+	if health.health <= 0:
+		_die()
+		return
+	if health.bleeding > 0:
+		_stable = 0
+		_drip -= delta
+		if _drip <= 0:
+			_drip = 1.3
+			if not is_instance_valid(_pool):
+				_pool = BloodEffects.spawn_puddle(self,rig.hips.global_position)
+			elif _pool.scale.x < 0.85:
+				_pool.scale += Vector3(0.06,0,0.06)
+	else:
+		_stable += delta
+		if _stable > 35:
+			queue_free()
+
+func _hear_shot() -> void:
+	if rig.fallen or _reaction>0 or global_position.distance_to(session.player.global_position)>18:
+		return
+	if armed:
+		_alert = maxf(_alert,6)
+	else:
+		_reaction = 5
+		_danger = session.player.global_position
+		_wait = 0
+
+func witness(victim: StreetActor, source: Vector3) -> void:
+	if rig.fallen or global_position.distance_to(victim.global_position)>25:
+		return
+	if not has_sight(victim.global_position+Vector3.UP):
+		return
+	_wait = 0
+	if armed:
+		_alert = 10
+		_think = 0
+		return
+	if _reaction > 0 and is_instance_valid(_patient) and _patient.health.bleeding>0:
+		return
+	_reaction = 12
+	_danger = source
+	_patient = null
+	_aid = 0
+	if serial%4 == 0 and victim.health.health>0:
+		_patient = victim
+	elif serial%2 == 1 and _shout <= 0:
+		_shout = 6
+		get_node("/root/SoundManager").cry(rig.head.global_position,serial,true)
+
+func _respond(delta: float) -> void:
+	_reaction -= delta
+	var heading := (global_position-_danger).slide(Vector3.UP).normalized()
+	var speed := 3.9
+	mode = Mode.FLEE
+	var helping := false
+	if is_instance_valid(_patient) and _patient.mode==Mode.DOWN and _patient.health.bleeding>0:
+		mode = Mode.HELP
+		var offset := (_patient.rig.hips.global_position-global_position).slide(Vector3.UP)
+		heading = offset.normalized()
+		speed = 3.0
+		if offset.length()<1.18 and has_sight(_patient.rig.hips.global_position):
+			speed = 0
+			helping = true
+			_aid += delta
+			if _aid >= 2.4:
+				_patient.health.bleeding = 0
+				_reaction = 0
+		else:
+			_aid = 0
+	elif serial%4 == 2 and global_position.distance_to(session.player.global_position)<14:
+		mode = Mode.DEFEND
+		var offset := (session.player.global_position-global_position).slide(Vector3.UP)
+		heading = offset.normalized()
+		if offset.length()<1.6 and has_sight(session.player.global_position+Vector3.UP):
+			speed = 0
+			if _cooldown <= 0:
+				_cooldown = 1.6
+				session.player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(6,session.player.global_position,heading))
+	if is_on_wall() and mode==Mode.FLEE:
+		heading = heading.rotated(Vector3.UP,PI/2 if serial%2 else -PI/2)
+	rotation.y = lerp_angle(rotation.y,atan2(-heading.x,-heading.z),minf(1,delta*9))
+	velocity = heading*speed
+	move_and_slide()
+	rig.animate(delta,speed,false)
+	rig.react(helping,mode==Mode.FLEE,mode==Mode.DEFEND and _cooldown>1.3)
 
 func set_distance(meters: float) -> void:
 	if rig.fallen:
@@ -114,16 +208,12 @@ func has_sight(point: Vector3) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*1.44,point,1)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
-func _process(delta: float) -> void:
-	cry_delay = maxf(0,cry_delay-delta)
-
 func _physics_process(delta: float) -> void:
+	if rig.fallen:
+		_bleed(delta)
+		return
 	var actor := session.player
 	if not actor or not session.in_play:
-		return
-	if stagger > 0:
-		stagger -= delta
-		rig.animate(delta,0,false)
 		return
 	var distance := global_position.distance_to(actor.global_position)
 	# На дальней дистанции обновляем шаги одной группой, без покадровой анимации.
@@ -137,6 +227,10 @@ func _physics_process(delta: float) -> void:
 	_wait = maxf(0,_wait-delta)
 	_alert = maxf(0,_alert-delta)
 	_cooldown -= delta
+	_shout = maxf(0,_shout-delta)
+	if _reaction>0:
+		_respond(delta)
+		return
 	var goal := route[waypoint]
 	var speed := 1.1 + (serial%4)*0.13
 	mode = Mode.PATROL
@@ -146,15 +240,14 @@ func _physics_process(delta: float) -> void:
 		if _think <= 0:
 			_think = 0.14
 			_visible_target = has_sight(aim)
-		if distance < 17 and _visible_target:
+		if distance < 17 and _visible_target and _alert < 5:
 			_alert = 5.0
 		if _alert > 0:
 			_wait = 0
 			goal = actor.global_position
 			mode = Mode.CHASE
 			speed = 2.9
-			if _cover_left > 0:
-				_cover_left -= delta
+			if _cooldown > 0.65 and _alert > 5 and shelter != Vector3.ZERO:
 				mode = Mode.COVER
 				goal = _behind_cover(actor.global_position)
 			elif distance < 13 and _visible_target:
@@ -174,9 +267,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		rotation.y = lerp_angle(rotation.y,atan2(-direction.x,-direction.z),minf(1,delta*10))
 	velocity = direction.normalized()*speed
-	if rig.hurt_side != 0:
-		velocity *= 0.29
-		speed *= 0.29
 	if distance > 42:
 		move_and_collide(velocity*delta)
 	else:

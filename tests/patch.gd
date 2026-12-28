@@ -57,6 +57,10 @@ func run() -> void:
 		if button.text == "Выдать пистолет":
 			button.pressed.emit()
 	check(player.weapon != null and player.weapon.ammo == 12 and player.weapon.get_child_count()==1,"F10 grants equipped pistol")
+	for button: Button in game.page.find_children("*","Button",true,false):
+		if button.text=="Выдать 60 патронов":
+			button.pressed.emit()
+	check(player.weapon.reserve==108 and player.weapon.ammo==12,"F10 adds reserve only")
 	press(KEY_F10)
 	check(player.active,"F10 closes developer panel")
 	if graphical:

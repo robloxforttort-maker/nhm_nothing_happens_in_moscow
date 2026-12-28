@@ -143,6 +143,10 @@ func _draw_weapon(mid: Vector2, gun: Weapon) -> void:
 	_text(origin+Vector2(161,40),"ПИСТОЛЕТ",16,ORANGE)
 	for i: int in gun.data.magazine_size:
 		draw_rect(Rect2(origin+Vector2(16+i*18.6,54),Vector2(15,4)),ORANGE if i<gun.ammo else Color("425368"))
+	if gun.blocked:
+		_text(mid+Vector2(0,57),"Бег" if player.running else "Препятствие",16,DIM,true)
+		return
+	mid = player.camera.unproject_position(player.camera.global_position+player.pose.direction(player.camera)*10)
 	if gun.reloading:
 		_text(mid+Vector2(0,47),"Перезарядка",18,Color.WHITE,true)
 		draw_rect(Rect2(mid+Vector2(-53,57),Vector2(106,4)),PANEL)

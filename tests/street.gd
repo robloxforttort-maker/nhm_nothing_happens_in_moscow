@@ -39,7 +39,7 @@ func run() -> void:
 	check(actors.size()==48 and guards==6,"48 street actors with six guards")
 	check(sleeping>0 and crowd.far_models.visible_instance_count>0,"sleep and distant geometry")
 	check(game.page is CombatHUD and game.page.player==player,"HUD automatically tracks player")
-	check(audio.samples.size()==6 and audio.samples.has("cry") and audio.samples["body"]!=audio.samples["head"] and audio.samples["armor"]!=audio.samples["body"],"distinct generated sound buffers")
+	check(audio.samples.size()==5 and audio.VOICES.size()==6 and audio.VOICES[0].get_length()>0 and audio.samples["body"]!=audio.samples["head"] and audio.samples["armor"]!=audio.samples["body"],"distinct generated sound buffers")
 	var initial := civilian.position
 	await frames(18)
 	check(civilian.position.distance_to(initial)>0.1 and civilian.rig.legs[0].rotation.x!=0,"walking and animation")
@@ -59,10 +59,12 @@ func run() -> void:
 	var skip: Array[RID] = [player.get_rid(),player.target.get_rid()]
 	var origin := Vector3(0,1.31,45)
 	check(gun.try_fire(origin,Vector3.FORWARD,skip),"city shot")
-	check(is_equal_approx(civilian.health.health,72.0) and civilian.rig.flinch>0 and game.hud.hit>0,"torso hit and HUD feedback")
+	check(is_equal_approx(civilian.health.health,72.0) and civilian.mode==StreetActor.Mode.DOWN and game.hud.hit>0,"torso hit and HUD feedback")
 	check(audio.get_child_count()>=2,"positional sound instances")
 	await frames(14)
-	gun.try_fire(Vector3(0,1.79,45),Vector3.FORWARD,skip)
+	check(civilian.health.health<72 and civilian.health.bleeding>0,"blood loss after first hit")
+	var head := civilian.rig.head.to_global(Vector3.UP*0.15)
+	gun.try_fire(head+Vector3.UP*2,Vector3.DOWN,skip)
 	check(civilian.mode==StreetActor.Mode.DEAD and game.hud.message>0,"head hit, fall and notification")
 	gun.reserve = 1
 	gun.reload()
@@ -85,17 +87,13 @@ func run() -> void:
 	check(guard.mode==StreetActor.Mode.CHASE and guard.position.z>16,"pursuit after detection")
 	player.position = Vector3(0,0,21)
 	await frames(30)
-	check(guard.mode==StreetActor.Mode.FIRE and player.health.health<100 and game.hud.damage>0,"armed shot and player vignette")
+	check(guard.weapon.ammo<12 and player.health.health<100 and game.hud.damage>0,"armed shot and player vignette")
 	var from := player.position + Vector3.UP*1.12
 	gun.try_fire(from,from.direction_to(guard.position+Vector3.UP*1.12),skip)
 	check(is_equal_approx(guard.health.health,80.96),"armor reduces damage")
-	for i: int in 2:
-		await frames(13)
-		gun.try_fire(from,from.direction_to(guard.position+Vector3.UP*1.12),skip)
-	await frames(4)
-	check(guard.mode==StreetActor.Mode.COVER,"wounded guard seeks cover")
+	check(guard.mode==StreetActor.Mode.DOWN and guard.rig.fallen,"first armored hit disables guard")
 	await frames(140)
-	check(not guard.has_sight(player.position+Vector3.UP*1.2),"guard reaches cover")
+	check(guard.mode==StreetActor.Mode.DOWN and guard.health.health<80.96,"guard stays down and bleeds")
 	player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(100,player.position,Vector3.UP))
 	await frames(3)
 	check(not game.playing and not player.active and game.screen==game.Screen.DEAD,"death locks play and saving")
@@ -115,17 +113,45 @@ func run() -> void:
 	gun.data.spread_degrees = 0
 	skip = [player.get_rid(),player.target.get_rid()]
 	await frames(3)
+	var wall := StaticBody3D.new()
+	var obstacle := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.4,0.4,0.05)
+	obstacle.shape = box
+	wall.add_child(obstacle)
+	game.add_child(wall)
+	wall.global_position = player.camera.global_position-player.camera.global_basis.z*0.43
+	await frames(2)
+	check(gun.blocked,"wall obstructs aim")
+	wall.queue_free()
+	var witnesses: Array[StreetActor] = []
+	for i: int in 3:
+		var witness := CrowdManager.WALKER.instantiate() as StreetActor
+		witness.serial = 4+i
+		witness.position = [Vector3(1.8,0,39),Vector3(-2,0,39),Vector3(1,0,45)][i]
+		game.crowd.add_child(witness)
+		witnesses.append(witness)
+	await frames(3)
 	var point := pedestrian.rig.legs[0].to_global(Vector3.DOWN*0.2)
-	var pos := pedestrian.position
 	gun.try_fire(point+Vector3.BACK*4,Vector3.FORWARD,skip)
-	await frames(40)
-	check(pedestrian.position.distance_to(pos)<0.01 and pedestrian.rig.hurt_side==-1,"leg hit stops movement")
-	await frames(50)
-	check(pedestrian.velocity.length()>0 and pedestrian.velocity.length()<0.5,"limping after stagger")
-	point = pedestrian.rig.legs[0].to_global(Vector3.DOWN*0.2)
-	gun.try_fire(point+Vector3.BACK*4,Vector3.FORWARD,skip)
-	await frames(120)
-	check(pedestrian.mode==StreetActor.Mode.DOWN and pedestrian.health.health>0 and not pedestrian.is_physics_processing(),"second leg hit disables walking without killing")
+	await frames(15)
+	check(pedestrian.mode==StreetActor.Mode.DOWN and pedestrian.health.health>0 and pedestrian.velocity.is_zero_approx(),"first leg hit drops actor alive")
+	check(witnesses[0].mode==StreetActor.Mode.HELP and witnesses[1].mode==StreetActor.Mode.FLEE and witnesses[2].mode==StreetActor.Mode.DEFEND,"three distinct witness reactions")
+	await frames(180)
+	check(player.health.health<100,"defender retaliates")
+	check(pedestrian.health.bleeding==0 and pedestrian.health.health>0,"aid stops blood loss")
 	check(pedestrian.rig.find_children("*","RigidBody3D",true,false).size()==11 and pedestrian.rig.head.global_position.y<0.85,"articulated fall")
+	gun.ammo = 4
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	await frames(3)
+	gun.reload()
+	check(gun.blocked and not gun.reloading and not gun.try_fire(origin,Vector3.FORWARD,skip) and gun.ammo==4,"sprint blocks reload and fire")
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	await frames(3)
+	player.pose.move(Vector2(0.3,0.1))
+	check(not gun.blocked and player.pose.direction(player.camera).dot(player.camera.global_basis.x)>0.2,"independent aim and sprint recovery")
+	await audio.drain()
 	print("STREET PASSED" if failures==0 else "FAILED: %d" % failures)
 	quit(1 if failures else 0)

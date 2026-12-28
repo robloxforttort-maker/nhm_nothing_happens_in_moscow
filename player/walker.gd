@@ -5,6 +5,8 @@ var camera := Camera3D.new()
 var collider := CollisionShape3D.new()
 var capsule := CapsuleShape3D.new()
 var weapon: Weapon
+var pose := GunPose.new()
+var running := false
 var health := HealthComponent.new()
 var target := Hitbox.new()
 var hurt_shape := CollisionShape3D.new()
@@ -46,6 +48,9 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if active and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if weapon and event.alt_pressed and not weapon.blocked:
+			pose.move(event.screen_relative*sensitivity)
+			return
 		rotate_y(-event.screen_relative.x * sensitivity)
 		camera.rotation.x = clampf(camera.rotation.x - event.screen_relative.y * sensitivity, -1.53, 1.53)
 
@@ -69,23 +74,23 @@ func _physics_process(delta: float) -> void:
 	elif not low and Input.is_action_just_pressed("jump"):
 		velocity.y = 5.7
 	move_and_slide()
+	if weapon:
+		running = speed>5 and input.length_squared()>0
+		weapon.blocked = running or pose.near_wall(camera)
+		weapon.motion_spread = motion.length()*0.09 + absf(pose.recoil)*3
 	if weapon and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		weapon.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not weapon.reloading
+		weapon.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not weapon.reloading and not weapon.blocked
 		camera.fov = move_toward(camera.fov,53.0 if weapon.aiming else 76.0,delta*155)
-		var rest := Vector3(0.215,-0.215,-0.44)
-		if weapon.reloading:
-			rest.y -= sin(weapon.reload_progress * PI) * 0.21
-		elif weapon.aiming:
-			rest = Vector3(0,-0.075,-0.42)
-		weapon.position = weapon.position.lerp(rest,1.0-exp(-delta*18))
+		pose.update(weapon,delta,motion.length(),Input.is_key_pressed(KEY_ALT))
 		if Input.is_action_just_pressed("reload"):
 			weapon.reload()
 		if Input.is_action_just_pressed("fire"):
-			weapon.try_fire(camera.global_position,-camera.global_basis.z,[get_rid(),target.get_rid()])
+			weapon.try_fire(camera.global_position,pose.direction(camera),[get_rid(),target.get_rid()])
 
 func equip_pistol() -> void:
 	if weapon:
 		return
+	pose = GunPose.new()
 	weapon = get_node("/root/WeaponManager").pistol(self,camera,Vector3(0.215,-0.215,-0.44),false)
 	weapon.fired.connect(_kick)
 
@@ -100,5 +105,4 @@ func restore_weapon(ammo: int) -> void:
 
 func _kick() -> void:
 	camera.rotation.x = minf(1.53,camera.rotation.x + (0.009 if weapon.aiming else 0.024))
-	weapon.rotation.x = 0.2
-	weapon.create_tween().tween_property(weapon,"rotation:x",0.0,0.12)
+	pose.lift += 2.4 if weapon.aiming else 4.8
