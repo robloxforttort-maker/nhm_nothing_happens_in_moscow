@@ -1,0 +1,53 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="e0"]
+[ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="e1"]
+
+[sub_resource type="StandardMaterial3D" id="s0"]
+albedo_color = Color(0.45, 0.45, 0.45, 1)
+
+[sub_resource type="Environment" id="s1"]
+background_mode = 1
+background_color = Color(0.55, 0.62, 0.7, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.4
+
+[sub_resource type="BoxShape3D" id="s2"]
+size = Vector3(40, 1, 40)
+
+[sub_resource type="BoxMesh" id="s3"]
+material = SubResource("s0")
+size = Vector3(40, 1, 40)
+
+[node name="TestRange" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("s1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 5, 0)
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("s2")
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("s3")
+
+[node name="Player" parent="." instance=ExtResource("e0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)
+
+[node name="NpcStanding" parent="." instance=ExtResource("e1")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -2)
+
+[node name="NpcStanding2" parent="." instance=ExtResource("e1")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -3, 0, -4)
+
+[node name="NpcWalking" parent="." instance=ExtResource("e1")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -4, 0, -7)
+walk_distance = 8.0

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/pistol_model.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Pistol"
+damage = 28.0
+fire_interval = 0.18
+automatic = false
+magazine_size = 12
+reload_time = 1.4
+max_range = 80.0
+spread_degrees = 0.6
+pellets = 1
+model_scene = ExtResource("2")
