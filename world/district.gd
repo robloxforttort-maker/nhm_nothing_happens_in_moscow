@@ -24,6 +24,7 @@ func _ready() -> void:
 	for x: int in range(-250,251,100):
 		for z: int in range(-250,251,100):
 			block(x,z)
+	Market.new(self).build()
 	for index: int in 8:
 		var light := OmniLight3D.new()
 		light.omni_range = 14
@@ -95,8 +96,9 @@ func block(x: int,z: int) -> void:
 
 func house(p: Vector3, size: Vector3) -> void:
 	var h := rng.randi_range(6,14)*3.0
-	size.y = h
-	box(p+Vector3.UP*h/2,size,PALETTE[rng.randi_range(0,4)],true,"wall")
+	var base := 3.0 if p == Vector3(18,0,50) else 0.0
+	size.y = h-base
+	box(p+Vector3.UP*(h+base)/2,size,PALETTE[rng.randi_range(0,4)],true,"wall")
 	box(p+Vector3.UP*h, Vector3(size.x+0.6,0.6,size.z+0.6),SNOW)
 	box(p+Vector3.UP*(h+1),Vector3(6,2,5),STEEL)
 	if size.x < size.z:
@@ -125,9 +127,13 @@ func tree(p: Vector3) -> void:
 func lamp(p: Vector3) -> void:
 	box(p+Vector3.UP*3.1,Vector3(0.16,6.2,0.16),STEEL,true)
 	box(p+Vector3.UP*0.39,Vector3(0.33,0.78,0.33),STEEL)
-	box(p+Vector3.UP*6.15,Vector3(0.95,0.15,0.95),STEEL)
-	box(p+Vector3.UP*6,Vector3(0.83,0.28,0.83),SNOW,false,"glow")
-	lamps.append(p+Vector3.UP*5.75)
+	var side := -signf(fposmod(p.x+50,100)-50)
+	var end := p + Vector3(side*1.06,6.0,0)
+	box(p+Vector3(side*0.5,6.13,0),Vector3(1.27,0.1,0.1),STEEL)
+	box(end,Vector3(1.03,0.22,0.48),Color("555147"))
+	box(end+Vector3.UP*0.14,Vector3(1.02,0.09,0.48),SNOW)
+	box(end+Vector3.DOWN*0.17,Vector3(0.86,0.15,0.38),SNOW,false,"glow")
+	lamps.append(end+Vector3.DOWN*0.31)
 
 func car(p: Vector3) -> void:
 	box(p+Vector3.UP*0.65,Vector3(1.92,0.85,4.45),PALETTE[rng.randi_range(0,4)],true)

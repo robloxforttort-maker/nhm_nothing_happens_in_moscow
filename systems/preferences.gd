@@ -9,7 +9,8 @@ const ACTIONS := ["move_forward", "move_back", "move_left", "move_right", "sprin
 const DEFAULT_KEYS := [KEY_W, KEY_S, KEY_A, KEY_D, KEY_SHIFT, KEY_SPACE, KEY_CTRL, KEY_TAB]
 
 var values := {"resolution":0, "fullscreen":0, "vsync":1, "cap":2, "shadows":1,
-	"distance":1, "effects":1, "volume":75, "sensitivity":40}
+	"distance":1, "effects":1, "volume":75, "sensitivity":40,
+	"developer":int(OS.is_debug_build() or OS.has_feature("nhm_test"))}
 var keys: Array = DEFAULT_KEYS.duplicate()
 
 func _init() -> void:
@@ -19,6 +20,14 @@ func _init() -> void:
 			values[key] = config.get_value("video", key, values[key])
 		for i: int in keys.size():
 			keys[i] = config.get_value("controls", ACTIONS[i], keys[i])
+
+		# Foundation saves could bind the new shop or reload shortcut.
+		for i: int in keys.size():
+			if keys[i] in [KEY_E,KEY_R]:
+				for replacement: int in DEFAULT_KEYS:
+					if replacement not in keys:
+						keys[i] = replacement
+						break
 
 func save() -> Error:
 	var config := ConfigFile.new()
