@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="Item" format=3]
+
+[ext_resource type="Script" path="res://systems/item.gd" id="1"]
+[ext_resource type="Texture2D" path="res://items/tea.svg" id="2"]
+
+[resource]
+script = ExtResource("1")
+title = "Термос"
+description = "Чёрный чай с лимоном. Ещё тёплый."
+icon = ExtResource("2")

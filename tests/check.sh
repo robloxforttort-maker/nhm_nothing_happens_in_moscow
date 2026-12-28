@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export XDG_DATA_HOME="$(mktemp -d)"
+check() {
+  godot --headless "$@" 2>&1 | tee "$XDG_DATA_HOME/out.log"
+  if grep -E 'ERROR:|SCRIPT ERROR' "$XDG_DATA_HOME/out.log"; then exit 1; fi
+}
+check --import
+check --quit-after 5
+check --fixed-fps 60 -s tests/run_tests.gd
+grep -q 'ALL TESTS PASSED' "$XDG_DATA_HOME/out.log"
+check --fixed-fps 60 -s tests/foundation.gd
+grep -q 'FOUNDATION PASSED' "$XDG_DATA_HOME/out.log"

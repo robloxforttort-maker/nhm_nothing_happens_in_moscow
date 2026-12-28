@@ -1,0 +1,34 @@
+class_name SaveGame
+extends RefCounted
+
+const PATH := "user://district.cfg"
+
+static func write(player: Walker, clock: WorldClock, weather: WeatherManager, bag: Inventory, wallet: Wallet) -> Error:
+	var data := ConfigFile.new()
+	data.set_value("world","position",player.position)
+	data.set_value("world","rotation",Vector2(player.rotation.y,player.camera.rotation.x))
+	data.set_value("world","hour",clock.hour)
+	data.set_value("world","weather",weather.mode)
+	data.set_value("world","hours_left",weather.hours_left)
+	data.set_value("world","items",bag.snapshot())
+	data.set_value("world","rubles",wallet.balance)
+	var result := data.save(PATH + ".tmp")
+	if result != OK:
+		return result
+	return DirAccess.rename_absolute(PATH + ".tmp", PATH)
+
+static func read() -> Dictionary:
+	var data := ConfigFile.new()
+	if data.load(PATH) != OK:
+		return {}
+	var result := {"hours_left":clampf(data.get_value("world","hours_left",2.0),0.01,2.0)}
+	for field: String in ["position","rotation","hour","weather","items","rubles"]:
+		if not data.has_section_key("world",field):
+			return {}
+		result[field] = data.get_value("world",field)
+	if not (result.position is Vector3 and result.rotation is Vector2 and result.items is Array
+			and result.hour is float and result.weather is int and result.rubles is int):
+		return {}
+	if result.weather < 0 or result.weather >= WeatherManager.NAMES.size() or not result.position.is_finite():
+		return {}
+	return result
