@@ -42,3 +42,24 @@ jobs:
           name: NHM-Windows-x64
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
+
+  test-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: NHM-Windows-x64
+          path: out
+      - name: Test F10, shops and saves in the exported executable
+        shell: pwsh
+        run: |
+          $script = (Resolve-Path tests/patch.gd).Path.Replace('\','/')
+          $log = "$env:RUNNER_TEMP/nhm-test.log"
+          $app = Start-Process -FilePath .\out\NHM.exe -ArgumentList "--headless --fixed-fps 60 --script `"$script`" --log-file `"$log`"" -PassThru -Wait
+          Get-Content $log
+          if ($app.ExitCode -ne 0 -or !(Select-String -Path $log -SimpleMatch 'PATCH PASSED') -or (Select-String -Path $log -Pattern 'ERROR:|SCRIPT ERROR')) {
+            throw "Windows smoke test failed"
+          }

@@ -4,7 +4,7 @@ extends Node3D
 # Group primitives by city block and material to limit draw calls.
 var batches: Dictionary = {}
 var solid := StandardMaterial3D.new()
-var pavement := StandardMaterial3D.new()
+var pavement := ShaderMaterial.new()
 var glow := StandardMaterial3D.new()
 var facade := ShaderMaterial.new()
 var cube := BoxMesh.new()
@@ -25,17 +25,12 @@ func _ready() -> void:
 	var grain := NoiseTexture2D.new()
 	grain.noise = noise
 	grain.seamless = true
-	grain.color_ramp = Gradient.new()
-	grain.color_ramp.colors = PackedColorArray([Color("8c96a4"),Color.WHITE])
-	pavement.vertex_color_use_as_albedo = true
-	pavement.albedo_texture = grain
-	pavement.uv1_triplanar = true
-	pavement.uv1_world_triplanar = true
-	pavement.uv1_scale = Vector3.ONE * 0.09
-	pavement.roughness = 0.82
+	pavement.shader = preload("res://world/ground.gdshader")
+	pavement.set_shader_parameter("grain",grain)
+	facade.shader = preload("res://world/facade.gdshader")
+	facade.set_shader_parameter("grain",grain)
 	glow.emission_enabled = true
 	glow.emission = Color("ffbd6a")
-	facade.shader = preload("res://world/facade.gdshader")
 	pine.top_radius = 0
 	pine.bottom_radius = 0.5
 	pine.height = 1
@@ -45,7 +40,7 @@ func box(pos: Vector3, size: Vector3, color: Color, collision := false, kind := 
 	var group := Vector3i(floori(pos.x/100), floori(pos.z/100), 0)
 	if size.length() < 8.0 and kind != "glow":
 		group.z = 1
-	if kind == "solid" and size.y <= 1 and size.x >= 5 and size.z >= 5:
+	if kind == "solid" and pos.y <= 0 and size.x >= 5 and size.z >= 5:
 		kind = "ground"
 	var key := [group,kind]
 	if not batches.has(key):

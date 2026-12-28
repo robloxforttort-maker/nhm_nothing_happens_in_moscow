@@ -33,6 +33,13 @@ func build(game: Node, close: Callable) -> void:
 	check.toggled.connect(func(on: bool) -> void: game.district.wire.visible = on)
 	actions.add_child(check)
 	Widgets.button(actions,"Перезагрузить район",game.reload_district)
+	Widgets.button(actions,"Выдать пистолет",func() -> void:
+		if player.weapon:
+			game.record("Пистолет уже экипирован")
+		else:
+			player.equip_pistol()
+			game.record("Пистолет выдан")
+	)
 	Widgets.label(card,"ЖУРНАЛ СИСТЕМ",15,Widgets.MUTED)
 	output = TextEdit.new()
 	output.editable = false

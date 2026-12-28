@@ -3,7 +3,7 @@ extends RefCounted
 
 const PATH := "user://district.cfg"
 
-static func write(player: Walker, clock: WorldClock, weather: WeatherManager, bag: Inventory, wallet: Wallet) -> Error:
+static func write(player: Walker, clock: WorldClock, weather: WeatherManager, bag: Inventory, wallet: Wallet, shops: Shops) -> Error:
 	var data := ConfigFile.new()
 	data.set_value("world","position",player.position)
 	data.set_value("world","rotation",Vector2(player.rotation.y,player.camera.rotation.x))
@@ -12,6 +12,8 @@ static func write(player: Walker, clock: WorldClock, weather: WeatherManager, ba
 	data.set_value("world","hours_left",weather.hours_left)
 	data.set_value("world","items",bag.snapshot())
 	data.set_value("world","rubles",wallet.balance)
+	data.set_value("world","stock",shops.stock)
+	data.set_value("world","ammo",player.weapon.ammo if player.weapon else -1)
 	var result := data.save(PATH + ".tmp")
 	if result != OK:
 		return result
@@ -22,6 +24,10 @@ static func read() -> Dictionary:
 	if data.load(PATH) != OK:
 		return {}
 	var result := {"hours_left":clampf(data.get_value("world","hours_left",2.0),0.01,2.0)}
+	result["stock"] = data.get_value("world","stock",{})
+	result["ammo"] = data.get_value("world","ammo",-1)
+	if not result.stock is Dictionary or not result.ammo is int:
+		return {}
 	for field: String in ["position","rotation","hour","weather","items","rubles"]:
 		if not data.has_section_key("world",field):
 			return {}

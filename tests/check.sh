@@ -11,3 +11,6 @@ check --fixed-fps 60 -s tests/run_tests.gd
 grep -q 'ALL TESTS PASSED' "$XDG_DATA_HOME/out.log"
 check --fixed-fps 60 -s tests/foundation.gd
 grep -q 'FOUNDATION PASSED' "$XDG_DATA_HOME/out.log"
+export XDG_DATA_HOME="$(mktemp -d)"
+check --fixed-fps 60 -s tests/patch.gd
+grep -q 'PATCH PASSED' "$XDG_DATA_HOME/out.log"

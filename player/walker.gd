@@ -4,6 +4,7 @@ extends CharacterBody3D
 var camera := Camera3D.new()
 var collider := CollisionShape3D.new()
 var capsule := CapsuleShape3D.new()
+var weapon: Weapon
 var active := false
 var sensitivity := 0.002
 
@@ -43,3 +44,30 @@ func _physics_process(delta: float) -> void:
 	elif not low and Input.is_action_just_pressed("jump"):
 		velocity.y = 5.7
 	move_and_slide()
+	if weapon and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if Input.is_action_just_pressed("reload"):
+			weapon.reload()
+		if Input.is_action_just_pressed("fire"):
+			weapon.try_fire(camera.global_position,-camera.global_basis.z,[get_rid()])
+
+func equip_pistol() -> void:
+	if weapon:
+		return
+	weapon = Weapon.new()
+	weapon.data = load("res://resources/weapons/pistol.tres")
+	weapon.position = Vector3(0.215,-0.215,-0.44)
+	camera.add_child(weapon)
+	weapon.fired.connect(_kick)
+
+func restore_weapon(ammo: int) -> void:
+	if weapon:
+		camera.remove_child(weapon)
+		weapon.queue_free()
+		weapon = null
+	if ammo >= 0:
+		equip_pistol()
+		weapon.ammo = mini(ammo,weapon.data.magazine_size)
+
+func _kick() -> void:
+	weapon.rotation.x = 0.2
+	weapon.create_tween().tween_property(weapon,"rotation:x",0.0,0.12)

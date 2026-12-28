@@ -29,6 +29,7 @@ func build(close: Callable, apply: Callable) -> void:
 	_option(video,"distance","Дальность",["95 м","165 м","265 м"])
 	_option(video,"effects","Эффекты погоды",["Низкие","Средние","Высокие"])
 	_slider(video,"volume","Громкость",0)
+	_option(video,"developer","Режим разработчика",["Выкл.","Вкл."])
 	for i: int in TITLES.size():
 		var b := Widgets.button(Widgets.row(keys,TITLES[i]),OS.get_keycode_string(prefs.keys[i]),_capture.bind(i))
 		b.custom_minimum_size = Vector2(165,36)
@@ -77,7 +78,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	var code: Key = event.physical_keycode
 	if code != KEY_ESCAPE:
-		if code in [KEY_F10,KEY_NONE] or (code in prefs.keys and code != prefs.keys[waiting]):
+		if code in [KEY_F10,KEY_E,KEY_R,KEY_NONE] or (code in prefs.keys and code != prefs.keys[waiting]):
 			hint.text = "Эта клавиша занята. Выберите другую."
 			return
 		prefs.keys[waiting] = code

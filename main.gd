@@ -2,13 +2,15 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP }
 
 var district := District.new()
 var player := Walker.new()
 var clock := WorldClock.new()
 var weather := WeatherManager.new()
 var wallet := Wallet.new()
+var shops := Shops.new()
+var hint: Label
 var bag := Inventory.new()
 var prefs := Preferences.new()
 var ui := CanvasLayer.new()
@@ -76,13 +78,14 @@ func home() -> void:
 	if playing and not save():
 		return
 	playing = false
+	player.restore_weapon(-1)
 	district.wire.visible = false
 	clock.hour = 16.28
 	clock.advance(0)
 	weather.mode = 2
 	weather.current = Vector3(0.15,0.68,0.002)
-	player.position = Vector3(-6.9,1.1,41)
-	player.rotation.y = -0.47
+	player.position = Vector3(-5.3,1.1,46)
+	player.rotation.y = -0.68
 	player.camera.rotation.x = 0.16
 	var menu := Home.new()
 	_show(Screen.HOME,menu)
@@ -95,7 +98,7 @@ func start(resume: bool) -> void:
 		return
 	player.position = data.get("position",Vector3(7.2,0.1,48))
 	player.velocity = Vector3.ZERO
-	var angles: Vector2 = data.get("rotation",Vector2(0.27,0.08))
+	var angles: Vector2 = data.get("rotation",Vector2(-0.86,0.06))
 	player.rotation.y = angles.x
 	player.camera.rotation.x = angles.y
 	clock.hour = data.get("hour",16.12)
@@ -105,6 +108,8 @@ func start(resume: bool) -> void:
 	weather.current = WeatherManager.STATES[weather.mode]
 	bag.restore(data.get("items",[["tea",1],["book",1],["key",1],["apple",2],["apple",1]]))
 	wallet.restore(data.get("rubles",1250))
+	shops.restore(data.get("stock",{}))
+	player.restore_weapon(data.get("ammo",-1))
 	playing = true
 	autosave = 0
 	record("Продолжение" if resume else "Новая игра")
@@ -116,7 +121,10 @@ func play() -> void:
 	hud = Widgets.label(page,"",17)
 	hud.position = Vector2(24,22)
 	hud.add_theme_stylebox_override("normal",Widgets.style(Color("091523d9")))
-	var hint := Widgets.label(page,OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню",15)
+	hint = Widgets.label(page,"",15)
+	if player.weapon:
+		var reticle := Widgets.label(page,"+",18)
+		reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	hint.position = Vector2(24,650)
 	hint.add_theme_stylebox_override("normal",Widgets.style(Color("091523aa")))
 
@@ -134,7 +142,7 @@ func settings() -> void:
 	view.build(pause if playing else home,apply)
 
 func save() -> bool:
-	var success := SaveGame.write(player,clock,weather,bag,wallet) == OK
+	var success := SaveGame.write(player,clock,weather,bag,wallet,shops) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
 		Widgets.label(page,"Ошибка записи сохранения",18,Widgets.ORANGE).position = Vector2(24,90)
@@ -156,19 +164,28 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		match screen:
 			Screen.PLAY: pause()
-			Screen.BAG, Screen.PAUSE, Screen.DEBUG: play()
+			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP: play()
 			Screen.SETTINGS:
 				if playing:
 					pause()
 				else:
 					home()
-	elif event.keycode == KEY_F10 and OS.is_debug_build():
+	elif (event.keycode == KEY_F10 or event.physical_keycode == KEY_F10) and prefs.values.developer:
 		if screen == Screen.DEBUG:
 			play()
 		elif screen == Screen.PLAY:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode == KEY_E and screen in [Screen.PLAY, Screen.SHOP]:
+		if screen == Screen.SHOP:
+			play()
+		else:
+			var store := Shops.nearby(player.position)
+			if store != Shops.Store.NONE:
+				var shop := ShopView.new()
+				_show(Screen.SHOP,shop)
+				shop.build(self,store,play)
 	elif event.is_action_pressed("bag"):
 		if screen == Screen.BAG:
 			play()
@@ -192,9 +209,16 @@ func _process(delta: float) -> void:
 		clock.advance(0)
 	var eye := player.camera.global_position
 	weather.update(delta if playing else 0.0,clock,eye)
+	weather.flakes.visible = not (eye.x > 12 and eye.x < 24 and eye.z > 35 and eye.z < 65)
 	district.update(eye,clock.night)
 	if screen == Screen.PLAY:
 		hud.text = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
+		var store := Shops.nearby(player.position)
+		hint.text = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
+		if store != Shops.Store.NONE:
+			hint.text = "E   Поговорить    /    " + Shops.TITLES[store]
+		if player.weapon:
+			hud.text += "     •     Пистолет   %d / %d" % [player.weapon.ammo,player.weapon.data.magazine_size]
 		autosave += delta
 		if autosave >= 60:
 			autosave = 0
