@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/street/street_actor.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/combat/health_component.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/street/construct.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/street/pedestrian.gd" id="3"]
 
 [sub_resource type="CapsuleShape3D" id="capsule"]
 radius = 0.31
@@ -22,5 +22,5 @@ script = ExtResource("2")
 incapacitation_health = 0.0
 bleed_per_damage = 0.0
 
-[node name="Construct" type="Node3D" parent="."]
+[node name="Pedestrian" type="Node3D" parent="."]
 script = ExtResource("3")

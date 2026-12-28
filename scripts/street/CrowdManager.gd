@@ -58,7 +58,7 @@ func _update_distance() -> void:
 	used = 0
 	for child: Node in get_children():
 		var actor := child as StreetActor
-		if actor == null or actor.mode == StreetActor.Mode.DEAD:
+		if actor == null or actor.rig.fallen:
 			continue
 		var distance := actor.global_position.distance_to(session.player.global_position)
 		actor.set_distance(distance)
@@ -66,9 +66,9 @@ func _update_distance() -> void:
 			continue
 		var at := actor.transform
 		_piece(at,Vector3.UP*1.25,Vector3(0.62,0.7,0.36),actor.rig.trim)
-		_piece(at,Vector3.UP*1.8,Vector3(0.41,0.42,0.4),Construct.METAL if actor.armed else Construct.SHELL)
+		_piece(at,Vector3.UP*1.8,Vector3(0.29,0.35,0.31),actor.rig.skin)
 		for side: int in [-1,1]:
-			_piece(at,Vector3(side*0.15,0.47,0),Vector3(0.18,0.94,0.21),Construct.METAL)
+			_piece(at,Vector3(side*0.15,0.47,0),Vector3(0.18,0.94,0.21),PedestrianRig.METAL)
 	far_models.visible_instance_count = used
 
 func _piece(at: Transform3D, offset: Vector3, size: Vector3, tint: Color) -> void:

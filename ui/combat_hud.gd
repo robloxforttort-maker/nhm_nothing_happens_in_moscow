@@ -68,7 +68,7 @@ func _physics_process(delta: float) -> void:
 	var cam := player.camera
 	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
 		var point := actor.global_position + Vector3.UP*1.9
-		if actor.mode == StreetActor.Mode.DEAD or cam.global_position.distance_squared_to(point)>32*32:
+		if actor.rig.fallen or cam.global_position.distance_squared_to(point)>32*32:
 			continue
 		if not cam.is_position_in_frustum(point):
 			continue
@@ -97,17 +97,16 @@ func _draw() -> void:
 	var mid := size*0.5
 	var occupied: Array[Rect2] = []
 	for actor: StreetActor in labels:
-		if not is_instance_valid(actor) or actor.mode == StreetActor.Mode.DEAD or player.camera.is_position_behind(actor.global_position):
+		if not is_instance_valid(actor) or actor.rig.fallen or player.camera.is_position_behind(actor.global_position):
 			continue
-		var at := player.camera.unproject_position(actor.global_position+Vector3.UP*2.24)
-		var area := Rect2(at-Vector2(40,29),Vector2(80,36))
+		var at := player.camera.unproject_position(actor.global_position+Vector3.UP*2.08)
+		var area := Rect2(at-Vector2(40,6),Vector2(80,12))
 		# Каждое смещение поднимает подпись на одну строку.
 		while occupied.any(func(other: Rect2) -> bool: return area.intersects(other)):
-			area.position.y -= 37
+			area.position.y -= 13
 		occupied.append(area)
-		at.y = area.position.y+29
+		at.y = area.position.y+6
 		var color := DANGER if actor.armed else ICE
-		_text(at-Vector2(0,8),actor.title,16,color,true)
 		draw_rect(Rect2(at-Vector2(36,1),Vector2(72,6)),PANEL)
 		draw_rect(Rect2(at-Vector2(35,0),Vector2(70*actor.health.health/actor.health.max_health,4)),color)
 	var width := FONT.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x

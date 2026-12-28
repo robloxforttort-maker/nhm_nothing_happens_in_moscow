@@ -2,13 +2,15 @@ class_name StreetActor
 extends CharacterBody3D
 @onready var session: SessionEvents = get_node("/root/GameManager")
 
-enum Mode { PATROL, CHASE, FIRE, COVER, DEAD }
+enum Mode { PATROL, CHASE, FIRE, COVER, DOWN, DEAD }
 
 @export var armed := false
-@onready var rig: Construct = $Construct
+@onready var rig: PedestrianRig = $Pedestrian
 @onready var health: HealthComponent = $Health
 var serial := 0
-var title := ""
+var zones: Array[Hitbox] = []
+var stagger := 0.0
+var cry_delay := 0.0
 var route := PackedVector3Array()
 var waypoint := 1
 var shelter := Vector3.ZERO
@@ -27,14 +29,17 @@ var _far_time := 0.0
 
 func _ready() -> void:
 	add_to_group("street")
-	title = ("Страж" if armed else "Искра") + " %02d" % serial
 	rig.build(armed,serial)
 	if route.is_empty():
 		route = PackedVector3Array([position,position+Vector3.FORWARD*5])
 	ignore.append(get_rid())
-	_zone(HealthComponent.Part.HEAD,1.81,Vector3(0.48,0.44,0.53))
-	_zone(HealthComponent.Part.TORSO,1.27,Vector3(0.66,0.64,0.42))
-	_zone(HealthComponent.Part.LEG,0.47,Vector3(0.48,0.94,0.32))
+	_zone(rig.head,HealthComponent.Part.HEAD,0.15,Vector3(0.33,0.39,0.36))
+	_zone(rig.torso,HealthComponent.Part.TORSO,0.22,Vector3(0.53,0.70,0.41))
+	for i: int in 2:
+		_zone(rig.legs[i],HealthComponent.Part.LEG,-0.21,Vector3(0.235,0.43,0.27))
+		_zone(rig.knees[i],HealthComponent.Part.LEG,-0.24,Vector3(0.2,0.51,0.24))
+		_zone(rig.hands[i],HealthComponent.Part.ARM,-0.15,Vector3(0.17,0.32,0.19))
+		_zone(rig.elbows[i],HealthComponent.Part.ARM,-0.18,Vector3(0.15,0.38,0.17))
 	if armed:
 		health.torso_multiplier = 0.68
 		weapon = get_node("/root/WeaponManager").pistol(self,rig.grip,Vector3.ZERO,true)
@@ -43,7 +48,7 @@ func _ready() -> void:
 	_think = 0.01 * (serial % 14)
 	_cooldown += 0.1 * (serial % 5)
 
-func _zone(part: HealthComponent.Part, height: float, size: Vector3) -> void:
+func _zone(bone: Node3D, part: HealthComponent.Part, height: float, size: Vector3) -> void:
 	var area := Hitbox.new()
 	area.part = part
 	area.health = health
@@ -55,7 +60,8 @@ func _zone(part: HealthComponent.Part, height: float, size: Vector3) -> void:
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	area.add_child(collision)
-	add_child(area)
+	bone.add_child(area)
+	zones.append(area)
 	ignore.append(area.get_rid())
 
 func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
@@ -63,27 +69,40 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 		return
 	var sound := "armor" if armed and part == HealthComponent.Part.TORSO else "body"
 	get_node("/root/SoundManager").play_at("head" if part == HealthComponent.Part.HEAD else sound,info.position)
+	if sound != "armor":
+		BloodEffects.spawn_burst(get_parent(),info.position,-info.direction)
+	if cry_delay <= 0:
+		get_node("/root/SoundManager").play_at("cry",info.position)
+		cry_delay = 0.85
 	rig.flinch = 1
 	_alert = 7.0
 	_wait = 0
 	if info.source == session.player:
 		session.hit_confirmed.emit(info.position,_old_hp-health.health,health.health <= 0)
 	_old_hp = health.health
-	if health.health <= 0:
-		mode = Mode.DEAD
-		set_physics_process(false)
-		collision_layer = 0
-		for child: Node in get_children():
-			if child is Hitbox:
-				child.collision_layer = 0
-		rig.detailed.visible = true
-		rig.fall()
-		create_tween().tween_interval(6.1).finished.connect(queue_free)
+	var leg_hit := part == HealthComponent.Part.LEG
+	if health.health <= 0 or (leg_hit and rig.hurt_side != 0):
+		if not rig.fallen:
+			set_physics_process(false)
+			collision_layer = 0
+			mode = Mode.DOWN
+			if weapon:
+				weapon.set_physics_process(false)
+			StreetRagdoll.drop(rig,info,velocity)
+			create_tween().tween_interval(12).finished.connect(queue_free)
+		if health.health <= 0:
+			mode = Mode.DEAD
+			for area: Hitbox in zones:
+				area.collision_layer = 0
+	elif leg_hit:
+		rig.hurt_side = -1 if to_local(info.position).x < 0 else 1
+		stagger = 1.2
+		velocity = Vector3.ZERO
 	elif armed and health.health < 60 and _cover_left <= 0:
 		_cover_left = 4.0
 
 func set_distance(meters: float) -> void:
-	if mode == Mode.DEAD:
+	if rig.fallen:
 		return
 	visible = meters < 130
 	rig.detailed.visible = meters < 42
@@ -95,9 +114,16 @@ func has_sight(point: Vector3) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*1.44,point,1)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
+func _process(delta: float) -> void:
+	cry_delay = maxf(0,cry_delay-delta)
+
 func _physics_process(delta: float) -> void:
 	var actor := session.player
 	if not actor or not session.in_play:
+		return
+	if stagger > 0:
+		stagger -= delta
+		rig.animate(delta,0,false)
 		return
 	var distance := global_position.distance_to(actor.global_position)
 	# На дальней дистанции обновляем шаги одной группой, без покадровой анимации.
@@ -148,6 +174,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		rotation.y = lerp_angle(rotation.y,atan2(-direction.x,-direction.z),minf(1,delta*10))
 	velocity = direction.normalized()*speed
+	if rig.hurt_side != 0:
+		velocity *= 0.29
+		speed *= 0.29
 	if distance > 42:
 		move_and_collide(velocity*delta)
 	else:

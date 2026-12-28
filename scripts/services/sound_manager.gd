@@ -3,7 +3,7 @@ extends Node
 ## Импульсные эффекты без файлов. Синтез выполняется один раз, воспроизведение позиционное.
 
 const RATE := 22050
-const LENGTHS := {"shot":0.46, "reload":0.75, "body":0.14, "head":0.22, "armor":0.28}
+const LENGTHS := {"shot":0.46, "reload":0.75, "body":0.14, "head":0.22, "armor":0.28, "cry":0.63}
 var samples: Dictionary[String,PackedVector2Array] = {}
 var rng := RandomNumberGenerator.new()
 
@@ -14,6 +14,7 @@ func _ready() -> void:
 
 func _render(key: String) -> PackedVector2Array:
 	var frames := PackedVector2Array()
+	var phase := 0.0
 	var rumble := 0.0
 	for i: int in int(RATE * LENGTHS[key]):
 		var t := float(i) / RATE
@@ -21,6 +22,16 @@ func _render(key: String) -> PackedVector2Array:
 		rumble = lerpf(rumble,noise,0.09)
 		var value := 0.0
 		match key:
+			"cry":
+				# Голосовая огибающая с меняющейся высотой и формантами гласного.
+				var pitch := 176+135*sin(PI*pow(t/0.63,0.58))+6*sin(42*t)
+				phase += TAU*pitch/RATE
+				var vowel := 0.0
+				for n: int in range(1,14):
+					var hz := pitch*n
+					var gain := exp(-pow((hz-790)/185,2))+0.6*exp(-pow((hz-1230)/230,2))
+					vowel += sin(phase*n)*(gain+0.32/n)
+				value = (vowel*0.34+noise*0.08)*smoothstep(0,0.045,t)*(1-smoothstep(0.16,0.62,t))
 			"shot":
 				value = noise*exp(-90*t) + (rumble*1.6 + sin(510*t)*0.4)*exp(-14*t)
 				if t > 0.088:
@@ -44,6 +55,8 @@ func play_at(key: String, point: Vector3) -> void:
 	stream.mix_rate = RATE
 	stream.buffer_length = 1.0
 	voice.stream = stream
+	if key == "cry":
+		voice.pitch_scale = rng.randf_range(0.89,1.12)
 	voice.max_distance = 64.0
 	voice.unit_size = 5.0
 	voice.volume_db = -3.0 if key == "shot" else -6.0
