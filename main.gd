@@ -8,6 +8,7 @@ var district := District.new()
 var shift := ShopShift.new()
 var player := Walker.new()
 var clock := WorldClock.new()
+var snow := SnowManager.new()
 var weather := WeatherManager.new()
 var wallet := Wallet.new()
 var shops := Shops.new()
@@ -30,6 +31,7 @@ func _ready() -> void:
 	add_child(clock)
 	add_child(weather)
 	add_child(district)
+	add_child(snow)
 	add_child(shift)
 	add_child(player)
 	session.player_died.connect(_death,CONNECT_DEFERRED)
@@ -38,7 +40,7 @@ func _ready() -> void:
 	bag.changed.connect(func() -> void: record("Инвентарь обновлён"))
 	apply(prefs)
 	home()
-	print("NHM 1.3.0 READY")
+	print("NHM 1.3.1 READY")
 
 func record(message: String) -> void:
 	var entry := Time.get_time_string_from_system() + "   " + message
@@ -57,9 +59,16 @@ func apply(options: Preferences) -> void:
 	player.sensitivity = prefs.values.sensitivity * 0.00005
 	player.camera.far = Preferences.DISTANCES[prefs.values.distance]
 	for mesh: MultiMeshInstance3D in district.detail:
-		mesh.visibility_range_end = player.camera.far * 0.76 + 42
+		mesh.visibility_range_end = player.camera.far * 0.61 + 20
+	district.bays.set_shader_parameter("detailed",prefs.values.materials>0)
+	district.pavement.set_shader_parameter("quality",prefs.values.materials)
+	for batch: MultiMeshInstance3D in district.architecture:
+		batch.visibility_range_end = [72,125,230][prefs.values.architecture]
+	for batch: MultiMeshInstance3D in district.vegetation:
+		batch.visibility_range_end = [63,111,184][prefs.values.trees]
 	clock.sun.shadow_enabled = prefs.values.shadows > 0
 	clock.sun.directional_shadow_max_distance = 120 if prefs.values.shadows == 2 else 65
+	snow.configure(district,prefs.values.cover,prefs.values.trails)
 	weather.set_quality(prefs.values.effects)
 	record("Настройки применены")
 
@@ -90,6 +99,7 @@ func _show(next: Screen, control: Control) -> void:
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	player.active = next == Screen.PLAY
 	session.in_play = player.active
+	shift.process_mode = Node.PROCESS_MODE_INHERIT if player.active else Node.PROCESS_MODE_DISABLED
 	if crowd:
 		crowd.process_mode = Node.PROCESS_MODE_INHERIT if player.active else Node.PROCESS_MODE_DISABLED
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if player.active else Input.MOUSE_MODE_VISIBLE
@@ -139,6 +149,7 @@ func start(resume: bool) -> void:
 	player.camera.rotation.x = angles.y
 	clock.hour = data.get("hour",16.12)
 	clock.speed = 1
+	snow.restore(data.get("snow",0.065))
 	weather.hours_left = data.get("hours_left",2.0)
 	weather.mode = data.get("weather",2)
 	weather.current = WeatherManager.STATES[weather.mode]
@@ -151,6 +162,7 @@ func start(resume: bool) -> void:
 	player.health.health = data.get("hp",player.health.max_health)
 	player.health.state = HealthComponent.State.ALIVE
 	_clear_crowd()
+	shift.reset()
 	crowd = CROWD.instantiate() as CrowdManager
 	crowd.residents = data.get("residents",{})
 	crowd.paths = district.paths
@@ -181,7 +193,7 @@ func settings() -> void:
 func save() -> bool:
 	if player.health.health<=0:
 		return false
-	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {}) == OK
+	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
 		Widgets.label(page,"Ошибка записи сохранения",18,Widgets.ORANGE).position = Vector2(24,90)
@@ -224,7 +236,7 @@ func _input(event: InputEvent) -> void:
 			play()
 		else:
 			var store := Shops.nearby(player.position)
-			if store != Shops.Store.NONE and Shops.open_at(clock.hour):
+			if shift.available(store,clock.hour):
 				var shop := ShopView.new()
 				_show(Screen.SHOP,shop)
 				shop.build(self,store,play)
@@ -251,16 +263,19 @@ func _process(delta: float) -> void:
 		clock.advance(0)
 	var eye := player.camera.global_position
 	weather.update(delta if playing else 0.0,clock,eye)
+	if screen in [Screen.PLAY,Screen.DEBUG]:
+		snow.advance(delta*clock.speed/WorldClock.SECONDS_PER_HOUR,weather.current.y)
+	snow.follow(player)
 	weather.flakes.visible = not (eye.x > 12 and eye.x < 24 and eye.z > 35 and eye.z < 65)
 	shift.update(delta if screen==Screen.PLAY else 0,clock.hour,eye)
-	district.facade.set_shader_parameter("hour",clock.hour)
+	district.bays.set_shader_parameter("hour",clock.hour)
 	district.update(eye,clock.night)
 	if screen == Screen.PLAY:
 		hud.status = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
 		var store := Shops.nearby(player.position)
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if store != Shops.Store.NONE:
-			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00"
+			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
 		autosave += delta
 		if autosave >= 60:
 			autosave = 0

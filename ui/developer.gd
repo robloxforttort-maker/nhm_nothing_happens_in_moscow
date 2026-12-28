@@ -54,7 +54,7 @@ func build(game: Node, close: Callable) -> void:
 	Widgets.label(card,"ЖУРНАЛ СИСТЕМ",15,Widgets.MUTED)
 	output = TextEdit.new()
 	output.editable = false
-	output.custom_minimum_size.y = 110
+	output.custom_minimum_size.y = 85
 	card.add_child(output)
 	output.text = "\n".join(game.history)
 	output.scroll_vertical = output.get_line_count()
@@ -85,3 +85,9 @@ func _process(delta: float) -> void:
 		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),active,
 		Preferences.PRESETS[root_game.prefs.values.preset],root_game.clock.display(),
 		WeatherManager.NAMES[root_game.weather.mode],player.position.x,player.position.y,player.position.z]
+	var winter: SnowManager = root_game.snow
+	var weather: WeatherManager = root_game.weather
+	stats.text += "\nСнег %d%%   /   среднее %.1f см   /   +%.1f см в час   /   частиц ≈%d   /   %s   /   %d мкс" % [
+		100*weather.current.y,(winter.mean_factor*winter.depth+winter.mean_bank)*100,winter.rate*100,
+		int(weather.flakes.amount*weather.flakes.amount_ratio) if weather.flakes.visible else 0,
+		["Низкое","Среднее","Высокое"][weather.quality],winter.cost_us]

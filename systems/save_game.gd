@@ -3,8 +3,9 @@ extends RefCounted
 
 const PATH := "user://district.cfg"
 
-static func write(player: Walker, clock: WorldClock, weather: WeatherManager, bag: Inventory, wallet: Wallet, shops: Shops, residents: Dictionary = {}) -> Error:
+static func write(player: Walker, clock: WorldClock, weather: WeatherManager, bag: Inventory, wallet: Wallet, shops: Shops, residents: Dictionary = {}, snow_depth := 0.065) -> Error:
 	var data := ConfigFile.new()
+	data.set_value("world","snow",snow_depth)
 	data.set_value("world","residents",residents)
 	data.set_value("world","position",player.position)
 	data.set_value("world","rotation",Vector2(player.rotation.y,player.camera.rotation.x))
@@ -29,6 +30,7 @@ static func read() -> Dictionary:
 	var result := {"hours_left":clampf(data.get_value("world","hours_left",2.0),0.01,2.0)}
 	var residents: Variant = data.get_value("world","residents",{})
 	result["residents"] = residents if residents is Dictionary else {}
+	result["snow"] = clampf(data.get_value("world","snow",0.065),0,SnowManager.MAX_DEPTH)
 	result["hp"] = clampf(data.get_value("world","hp",100.0),0.01,100.0)
 	result["reserve"] = maxi(0,data.get_value("world","reserve",48))
 	result["stock"] = data.get_value("world","stock",{})

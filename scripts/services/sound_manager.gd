@@ -3,7 +3,7 @@ extends Node
 ## Пространственные голоса и один раз синтезированные звуки оружия и попаданий.
 
 const RATE := 22050
-const LENGTHS := {"shot":0.84, "reload":0.75, "body":0.14, "head":0.22, "armor":0.28}
+const LENGTHS := {"fresh":0.39,"packed":0.3,"ice":0.24,"asphalt":0.2,"shot":1.16, "reload":0.75, "body":0.14, "head":0.22, "armor":0.28}
 var samples: Dictionary[String,PackedVector2Array] = {}
 var breathing := PackedVector2Array()
 var rng := RandomNumberGenerator.new()
@@ -31,15 +31,21 @@ func _render(key: String) -> PackedVector2Array:
 		rumble = lerpf(rumble,noise,0.09)
 		var value := 0.0
 		match key:
+			"fresh","packed","ice","asphalt":
+				var profile: int = ["fresh","packed","ice","asphalt"].find(key)
+				var hit := t+0.01
+				var pulse := exp(-hit*(13+profile*7))+0.45*exp(-absf(t-0.094)*45)
+				var crunch := noise*(0.15+0.49*pow(absf(sin(91*t)),4))
+				value = ([crunch,rumble*1.1+crunch*0.5,0.25*noise+sin(t*5120)*0.16,rumble*0.8][profile]+0.31*sin(t*473))*pulse
 			"shot":
 				# Резкая атака, низкочастотный удар и короткие отражения от фасадов.
 				echo = lerpf(echo,rumble,0.032)
 				var transient := noise*exp(-130*t) + rumble*2.8*exp(-33*t)
 				var thump := sin(TAU*(87+84*exp(-29*t))*t)*0.84*exp(-19*t)
-				value = transient + thump + echo*2.4*exp(-4*t)
-				for delay: float in [0.064,0.117,0.203]:
+				value = transient*1.24 + thump*1.46 + echo*3.9*exp(-3.1*t) + noise*0.55*exp(-46*t)
+				for delay: float in [0.044,0.085,0.133,0.24,0.36]:
 					if t > delay:
-						value += rumble*0.44*exp(-14*(t-delay))
+						value += rumble*0.79*exp(-13*(t-delay))*exp(-delay*3)
 			"reload":
 				for click: float in [0.0,0.31,0.58,0.65]:
 					if t >= click:
@@ -78,7 +84,7 @@ func play_at(key: String, point: Vector3) -> void:
 	voice.stream = stream
 	voice.max_distance = 64.0
 	voice.unit_size = 5.0
-	voice.volume_db = -3.0 if key == "shot" else -6.0
+	voice.volume_db = -1.5 if key=="shot" else (-15 if key in ["fresh","packed","ice","asphalt"] else -6)
 	add_child(voice)
 	voice.global_position = point
 	voice.play()
@@ -103,12 +109,12 @@ func strain(point: Vector3, variant: int, moan: bool) -> AudioStreamPlayer3D:
 	var sound := AudioStreamPlayer3D.new()
 	add_child(sound)
 	sound.global_position = point
-	sound.unit_size = 3
+	sound.unit_size = 4
 	sound.max_distance = 16
 	if moan:
 		sound.stream = VOICES[4 if variant%3==0 else 1]
 		sound.pitch_scale = 0.79
-		sound.volume_db = -13
+		sound.volume_db = -10
 		sound.attenuation_filter_cutoff_hz = 1350
 		sound.play()
 	else:

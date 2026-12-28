@@ -5,6 +5,8 @@ var camera := Camera3D.new()
 var collider := CollisionShape3D.new()
 var capsule := CapsuleShape3D.new()
 var weapon: Weapon
+var attention := Attention.new()
+var snow_speed := 1.0
 var pose := GunPose.new()
 var running := false
 var health := HealthComponent.new()
@@ -23,7 +25,7 @@ var sensitivity := 0.002
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 3
+	collision_mask = 3 | 8
 	capsule.radius = 0.34
 	capsule.height = 1.8
 	collider.shape = capsule
@@ -66,6 +68,7 @@ func _physics_process(delta: float) -> void:
 	camera.position.y = move_toward(camera.position.y, capsule.height - 0.15, delta * 5)
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var speed := 2.1 if low else (7.2 if Input.is_action_pressed("sprint") else 4.2)
+	speed *= snow_speed
 	var motion := transform.basis * Vector3(input.x, 0, input.y) * speed
 	velocity.x = motion.x
 	velocity.z = motion.z
@@ -82,6 +85,7 @@ func _physics_process(delta: float) -> void:
 		weapon.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not weapon.reloading and not weapon.blocked
 		camera.fov = move_toward(camera.fov,53.0 if weapon.aiming else 76.0,delta*155)
 		pose.update(weapon,delta,motion.length(),Input.is_key_pressed(KEY_ALT))
+		attention.update(self,delta)
 		if Input.is_action_just_pressed("reload"):
 			weapon.reload()
 		if Input.is_action_just_pressed("fire"):

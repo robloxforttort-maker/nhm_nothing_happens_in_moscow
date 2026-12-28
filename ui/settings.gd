@@ -24,7 +24,7 @@ func build(close: Callable, apply: Callable) -> void:
 		resolutions.append("%d × %d" % [size_px.x,size_px.y])
 	fields["preset"] = Widgets.choice(video,"Графика",Preferences.PRESETS,prefs.values.preset,func(index: int) -> void:
 		prefs.preset(index)
-		for name: String in ["shadows","distance","effects"]:
+		for name: String in ["shadows","distance","effects","cover","trails","materials","architecture","trees"]:
 			fields[name].select(prefs.values[name])
 	)
 	_option(video,"resolution","Разрешение",resolutions)
@@ -33,7 +33,7 @@ func build(close: Callable, apply: Callable) -> void:
 	_option(video,"cap","Лимит FPS",["Без лимита","30","60","90","120","144"])
 	_option(video,"shadows","Тени",["Выкл.","Средние","Высокие"])
 	_option(video,"distance","Дальность",["95 м","165 м","265 м"])
-	_option(video,"effects","Эффекты погоды",["Низкие","Средние","Высокие"])
+	_option(video,"effects","Плотность снегопада",["Низкие","Средние","Высокие"])
 	_slider(video,"volume","Громкость",0)
 	_option(video,"developer","Режим разработчика",["Выкл.","Вкл."])
 	for i: int in TITLES.size():
@@ -45,6 +45,13 @@ func build(close: Callable, apply: Callable) -> void:
 		bindings.append(b)
 	_option(keys,"density","Людей при старте",["Мало","Обычно","Много"])
 	_slider(keys,"sensitivity","Мышь",1)
+	var details := Widgets.row(card)
+	for pair: Array in [["architecture","Дома"],["trees","Деревья"],["materials","Материалы"],["cover","Покров"],["trails","Следы"]]:
+		var col := Widgets.column(details,4)
+		col.size_flags_horizontal = SIZE_EXPAND_FILL
+		Widgets.label(col,pair[1],15,Widgets.MUTED)
+		_option(col,pair[0],"",["Низко","Средне","Высоко"])
+		fields[pair[0]].custom_minimum_size.x = 154
 	hint = Widgets.label(card,"Выберите кнопку и нажмите новую клавишу. Esc отменяет ввод.",15,Widgets.MUTED)
 	Widgets.button(card,"Применить",func() -> void:
 		if waiting >= 0:
@@ -59,7 +66,7 @@ func build(close: Callable, apply: Callable) -> void:
 func _option(parent: Node, key: String, title: String, choices: Array) -> void:
 	fields[key] = Widgets.choice(parent,title,choices,prefs.values[key],func(index: int) -> void:
 		prefs.values[key] = index
-		if key in ["shadows","distance","effects"]:
+		if key in ["shadows","distance","effects","cover","trails","materials","architecture","trees"]:
 			prefs.values.preset = 4
 			fields["preset"].select(4)
 	)

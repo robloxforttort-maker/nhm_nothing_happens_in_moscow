@@ -14,7 +14,7 @@ config/name="NHM"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.043, 0.058, 0.066, 1)
 config/icon="res://ui/nhm.svg"
-config/version="1.3.0"
+config/version="1.3.1"
 run/main_scene="res://ui/launch.tscn"
 config/features=PackedStringArray("4.4")
 

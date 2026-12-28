@@ -20,3 +20,6 @@ grep -q 'STREET PASSED' "$XDG_DATA_HOME/out.log"
 export XDG_DATA_HOME="$(mktemp -d)"
 check --fixed-fps 60 -s tests/dark.gd
 grep -q 'DARK PASSED' "$XDG_DATA_HOME/out.log"
+export XDG_DATA_HOME="$(mktemp -d)"
+check --fixed-fps 60 -s tests/winter.gd
+grep -q 'WINTER PASSED' "$XDG_DATA_HOME/out.log"

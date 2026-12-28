@@ -2,12 +2,12 @@ class_name Market
 extends RefCounted
 
 const CREAM := Color("f3e2b6")
-const WOOD := Color("995538")
+const WOOD := Color("634634")
 const IRON := Color("293443")
-const TEAL := Color("206761")
-const RED := Color("a32e21")
-const GOLD := Color("e9ac4a")
-const GLASS := Color("486478")
+const TEAL := Color("23413b")
+const RED := Color("6a2b27")
+const GOLD := Color("c49b62")
+const GLASS := Color("2b3639")
 const PAPER := Color("fff1cd")
 var city: Blocks
 
@@ -17,6 +17,7 @@ func _init(blocks: Blocks) -> void:
 func lettering(pos: Vector3, caption: String, scale: float, ink := CREAM, reverse := false) -> void:
 	var label := Label3D.new()
 	label.text = caption
+	label.font = preload("res://ui/fonts/ptserifcaption/PT_Serif-Caption-Web-Regular.ttf") if scale<0.012 else preload("res://ui/fonts/russoone/RussoOne-Regular.ttf")
 	label.position = pos
 	label.rotation.y = PI/2 if reverse else -PI/2
 	label.pixel_size = scale
@@ -52,8 +53,8 @@ func build() -> void:
 func storefront(z: float, armory: bool) -> void:
 	var base := Vector3(12,0,z)
 	var paint := TEAL if armory else RED
-	var title := "БЕРКУТ   ★   ОРУЖИЕ" if armory else "КОМИССИОННЫЙ"
-	city.box(base+Vector3(5.8,0,0),Vector3(11.6,0.046,14.68),Color("c7af88"))
+	var title := "Б Е Р К У Т    •    ОРУЖИЕ" if armory else "К О М И С С И О Н Н Ы Й"
+	city.box(base+Vector3(5.8,0,0),Vector3(11.6,0.046,14.68),Color("786e5a"))
 	city.box(base+Vector3(6,2.97,0),Vector3(12,0.06,14.8),CREAM)
 	for side: int in [-1,1]:
 		city.box(base+Vector3(0.17,1.5,4.23*side),Vector3(0.34,3,6.3),paint,true)
@@ -78,9 +79,24 @@ func storefront(z: float, armory: bool) -> void:
 	city.box(base+Vector3(-0.27,3.33,0),Vector3(1.1,0.14,14.9),Color.WHITE)
 	for y: float in [2.45,3.22]:
 		city.box(base+Vector3(-0.47,y,0),Vector3(0.04,0.04,14.8),GOLD)
-	lettering(base+Vector3(-0.49,2.84,0),title,0.012)
-	lettering(base+Vector3(-0.13,1.28,4.25),"9 — 19     БЕЗ ВЫХОДНЫХ",0.006)
-	lettering(base+Vector3(-0.13,1.26,-4.25),"ОРУЖИЕ" if armory else "ПРИЁМ   •   ПРОДАЖА",0.008,GOLD)
+	for bar: int in range(-7,8):
+		city.box(base+Vector3(-.47,2.84,bar),Vector3(.023,.72,.023),paint.lightened(.075))
+	lettering(base+Vector3(-0.53,2.84,0),title,.014)
+	for k: int in [-1,1]:
+		var at := base+Vector3(-.17,1.28,2.19*k)
+		city.box(at,Vector3(.05,.9,1.04),Color("c9b990"))
+		lettering(at+Vector3(-.04,.17,0),"РЕЖИМ" if k<0 else "ОБМЕН",.0046,IRON)
+		lettering(at+Vector3(-.04,-.12,0),"с 9 до 19" if k<0 else "ПРИЁМ",.0042,RED)
+		for j: int in range(9):
+			city.box(base+Vector3(-.125,1.35,(2.86+.42*j)*k),Vector3(.034,1.59,.024),IRON,false,"metal")
+		for y: float in [.75,1.92]:
+			city.box(base+Vector3(-.133,y,k*4.56),Vector3(.037,.028,3.46),IRON)
+		for j: int in range(6):
+			city.box(base+Vector3(6+j,1.25,7.3*k),Vector3(.96,2.48,.05),Color("86765a"),false,"timber")
+	lettering(base+Vector3(-0.18,1.28,4.25),"9 — 19     БЕЗ ВЫХОДНЫХ",0.006)
+	lettering(base+Vector3(-0.18,1.26,-4.25),"ОРУЖИЕ" if armory else "ПРИЁМ   •   ПРОДАЖА",0.008,GOLD)
+	for k: int in range(6):
+		city.box(base+Vector3(6.41,0.48,k-2.5),Vector3(.1,.71,.93),WOOD,false,"timber")
 	var counter := base+Vector3(7,0,0)
 	city.box(counter+Vector3.UP*0.48,Vector3(1,0.96,6),WOOD,true)
 	city.box(counter+Vector3.UP*1.0,Vector3(1.12,0.09,6.12),CREAM)
@@ -103,7 +119,7 @@ func storefront(z: float, armory: bool) -> void:
 	var light := OmniLight3D.new()
 	light.position = base+Vector3(5,2.4,0)
 	light.light_color = Color("ffdfab")
-	light.light_energy = 2.6
+	light.light_energy = 1.85
 	light.omni_range = 8
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = 28

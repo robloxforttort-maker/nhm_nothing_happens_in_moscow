@@ -3,6 +3,8 @@ extends Node3D
 
 # Group primitives by city block and material to limit draw calls.
 var batches: Dictionary = {}
+var caps := ShaderMaterial.new()
+var sheltered: Array[AABB] = []
 var metal := StandardMaterial3D.new()
 var timber := ShaderMaterial.new()
 var solid := StandardMaterial3D.new()
@@ -10,7 +12,11 @@ var pavement := ShaderMaterial.new()
 var glow := StandardMaterial3D.new()
 var facade := ShaderMaterial.new()
 var cube := BoxMesh.new()
-var pine := CylinderMesh.new()
+var bays := ShaderMaterial.new()
+var forest := StandardMaterial3D.new()
+var templates: Dictionary[String,ArrayMesh] = {}
+var architecture: Array[MultiMeshInstance3D] = []
+var vegetation: Array[MultiMeshInstance3D] = []
 var body := StaticBody3D.new()
 var lines := PackedVector3Array()
 var wire := MeshInstance3D.new()
@@ -18,6 +24,7 @@ var detail: Array[MultiMeshInstance3D] = []
 
 func _ready() -> void:
 	add_child(body)
+	caps.shader = preload("res://world/cap.gdshader")
 	solid.vertex_color_use_as_albedo = true
 	solid.roughness = 0.94
 	var noise := FastNoiseLite.new()
@@ -38,10 +45,18 @@ func _ready() -> void:
 	timber.set_shader_parameter("grain",grain)
 	glow.emission_enabled = true
 	glow.emission = Color("ffbd6a")
-	pine.top_radius = 0
-	pine.bottom_radius = 0.5
-	pine.height = 1
-	pine.radial_segments = 9
+	bays.shader = preload("res://world/bay.gdshader")
+	bays.set_shader_parameter("grain",grain)
+	forest.vertex_color_use_as_albedo = true
+	forest.cull_mode = BaseMaterial3D.CULL_DISABLED
+	forest.roughness = .94
+
+func instance(kind: String,mesh: ArrayMesh,at: Transform3D,tint: Color) -> void:
+	templates[kind] = mesh
+	var key := [Vector3i(floori(at.origin.x/65),floori(at.origin.z/65),0),kind]
+	if not batches.has(key):
+		batches[key] = []
+	batches[key].append([at,tint])
 
 func box(pos: Vector3, size: Vector3, color: Color, collision := false, kind := "solid", rotation_basis := Basis.IDENTITY) -> void:
 	var group := Vector3i(floori(pos.x/100), floori(pos.z/100), 0)
@@ -57,6 +72,8 @@ func box(pos: Vector3, size: Vector3, color: Color, collision := false, kind := 
 		obstacle(pos,size)
 
 func obstacle(pos: Vector3, size: Vector3) -> void:
+	if pos.y>1.9 and size.y<0.55:
+		sheltered.append(AABB(pos-size/2,size))
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var part := CollisionShape3D.new()
@@ -80,15 +97,29 @@ func finish() -> void:
 		var parts: Array = batches[key]
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_colors = true
-		multi.mesh = pine if key[1] == "pine" else cube
+		var custom := templates.has(key[1])
+		multi.use_colors = not custom
+		multi.use_custom_data = custom
+		multi.mesh = templates[key[1]] if custom else cube
 		multi.instance_count = parts.size()
 		for i: int in parts.size():
 			multi.set_instance_transform(i,parts[i][0])
-			multi.set_instance_color(i,parts[i][1])
+			if custom:
+				multi.set_instance_custom_data(i,parts[i][1])
+			else:
+				multi.set_instance_color(i,parts[i][1])
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = multi
-		batch.material_override = {"metal":metal,"timber":timber,"ground":pavement,"solid":solid,"pine":solid,"glow":glow,"wall":facade}[key[1]]
+		if custom:
+			if key[1].begins_with("bay"):
+				architecture.append(batch)
+				batch.material_override = bays
+			else:
+				vegetation.append(batch)
+				batch.material_override = forest
+			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			batch.material_override = {"cap":caps,"metal":metal,"timber":timber,"ground":pavement,"solid":solid,"glow":glow,"wall":facade}[key[1]]
 		add_child(batch)
 		if key[0].z:
 			detail.append(batch)

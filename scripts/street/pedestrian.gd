@@ -171,8 +171,10 @@ func animate(delta: float, speed: float, aiming: bool) -> void:
 	torso.position.y = 0.09+sin(phase)*0.01
 	head.rotation = Vector3(sin(phase)*0.028,sin(phase*0.45)*0.22 if not aiming else 0.0,0)
 	for i: int in 2:
+		hands[i].rotation.z = 0
+		elbows[i].rotation.z = 0
 		var t := phase+i*PI
-		legs[i].rotation.x = sin(t)*0.51*stride
+		legs[i].rotation.x = sin(t)*0.61*stride
 		knees[i].rotation.x = -maxf(0,cos(t))*stride*0.72
 		feet[i].rotation.x = -0.75*(legs[i].rotation.x+knees[i].rotation.x)
 		hands[i].rotation.x = -sin(t)*stride*0.44
@@ -197,5 +199,8 @@ func react(helping: bool, fleeing: bool, striking: bool) -> void:
 			elbows[i].rotation.x = 1.1
 			hands[i].rotation.x *= 1.6
 	elif striking:
+		torso.rotation.y = -0.31
+		hands[0].rotation.x = 0.56
+		elbows[0].rotation.x = 1.8
 		hands[1].rotation.x = 1.45
 		elbows[1].rotation.x = 0.16
