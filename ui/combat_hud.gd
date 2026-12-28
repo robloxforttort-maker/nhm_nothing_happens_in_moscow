@@ -2,15 +2,17 @@ class_name CombatHUD
 extends Control
 
 const FONT := preload("res://ui/fonts/OpenSans-CondBold.ttf")
-const PANEL := Color("0b192aea")
-const ICE := Color("61edda")
-const ORANGE := Color("ff9556")
+const PANEL := Color("101718e5")
+const ICE := Color("a5c8bc")
+const ORANGE := Color("deb17b")
 const DANGER := Color("ff695e")
-const DIM := Color("b0c3d5")
+const DIM := Color("b5bcbe")
 
 @onready var session: SessionEvents = get_node("/root/GameManager")
 @onready var player := session.player
 @onready var vignette: ShaderMaterial = $Damage.material
+var notice := ""
+var notice_time := 0.0
 var status := ""
 var hint := ""
 var damage := 0.0
@@ -20,6 +22,10 @@ var message := 0.0
 var labels: Array[StreetActor] = []
 var _refresh := 0.0
 var card := Widgets.style(PANEL,0)
+
+func notify(line: String) -> void:
+	notice = line
+	notice_time = 3
 
 func _ready() -> void:
 	session.player_fired.connect(_shot)
@@ -59,6 +65,7 @@ func _confirm(point: Vector3, amount: float, killed: bool) -> void:
 	tween.chain().tween_callback(number.queue_free)
 
 func _physics_process(delta: float) -> void:
+	notice_time = maxf(0,notice_time-delta)
 	_refresh -= delta
 	if _refresh > 0:
 		return
@@ -95,6 +102,10 @@ func _draw() -> void:
 	if not session.in_play or not is_instance_valid(player):
 		return
 	var mid := size*0.5
+	if notice_time>0:
+		var tint := ORANGE
+		tint.a = minf(1,notice_time*2)
+		_text(Vector2(29,95),notice,18,tint)
 	var occupied: Array[Rect2] = []
 	for actor: StreetActor in labels:
 		if not is_instance_valid(actor) or actor.rig.fallen or player.camera.is_position_behind(actor.global_position):
@@ -113,7 +124,9 @@ func _draw() -> void:
 	draw_style_box(card,Rect2(26,24,width+47,45))
 	draw_rect(Rect2(26,31,4,31),ORANGE)
 	_text(Vector2(47,54),status,19)
-	_text(Vector2(28,size.y-98),hint,17)
+	var hint_size := FONT.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+	draw_style_box(card,Rect2(26,size.y-129,hint_size+28,35))
+	_text(Vector2(40,size.y-105),hint,17)
 	# Здоровье и значок медицинского креста.
 	var base := Vector2(26,size.y-84)
 	draw_style_box(card,Rect2(base,Vector2(259,58)))

@@ -5,6 +5,7 @@ signal logged(message: String)
 enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD }
 
 var district := District.new()
+var shift := ShopShift.new()
 var player := Walker.new()
 var clock := WorldClock.new()
 var weather := WeatherManager.new()
@@ -29,6 +30,7 @@ func _ready() -> void:
 	add_child(clock)
 	add_child(weather)
 	add_child(district)
+	add_child(shift)
 	add_child(player)
 	session.player_died.connect(_death,CONNECT_DEFERRED)
 	add_child(ui)
@@ -36,6 +38,7 @@ func _ready() -> void:
 	bag.changed.connect(func() -> void: record("Инвентарь обновлён"))
 	apply(prefs)
 	home()
+	print("NHM 1.3.0 READY")
 
 func record(message: String) -> void:
 	var entry := Time.get_time_string_from_system() + "   " + message
@@ -43,11 +46,14 @@ func record(message: String) -> void:
 	if history.size()>100:
 		history.remove_at(0)
 	logged.emit(entry)
+	if screen==Screen.PLAY and is_instance_valid(hud):
+		hud.notify(message)
 	print(entry)
 
 func apply(options: Preferences) -> void:
 	prefs = options
 	prefs.apply(get_window())
+	get_viewport().msaa_3d = Viewport.MSAA_2X if prefs.values.shadows==2 else Viewport.MSAA_DISABLED
 	player.sensitivity = prefs.values.sensitivity * 0.00005
 	player.camera.far = Preferences.DISTANCES[prefs.values.distance]
 	for mesh: MultiMeshInstance3D in district.detail:
@@ -63,6 +69,10 @@ func reload_district() -> void:
 	district.queue_free()
 	district = District.new()
 	add_child(district)
+	if crowd:
+		crowd.paths = district.paths
+		for citizen: StreetActor in get_tree().get_nodes_in_group("street"):
+			citizen.steering.paths = district.paths
 	district.wire.visible = wire_visible
 	apply(prefs)
 	record("Район загружен • seed %d" % District.SEED)
@@ -74,6 +84,9 @@ func _show(next: Screen, control: Control) -> void:
 	screen = next
 	page = control
 	ui.add_child(page)
+	if next!=Screen.PLAY:
+		page.modulate.a = 0
+		page.create_tween().tween_property(page,"modulate:a",1.0,0.19)
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	player.active = next == Screen.PLAY
 	session.in_play = player.active
@@ -106,7 +119,7 @@ func home() -> void:
 	clock.hour = 16.28
 	clock.advance(0)
 	weather.mode = 2
-	weather.current = Vector3(0.15,0.68,0.002)
+	weather.current = Vector3(0.81,0.82,0.008)
 	player.position = Vector3(-5.3,1.1,46)
 	player.rotation.y = -0.68
 	player.camera.rotation.x = 0.16
@@ -139,6 +152,9 @@ func start(resume: bool) -> void:
 	player.health.state = HealthComponent.State.ALIVE
 	_clear_crowd()
 	crowd = CROWD.instantiate() as CrowdManager
+	crowd.residents = data.get("residents",{})
+	crowd.paths = district.paths
+	crowd.budget.configure(prefs.values.density)
 	add_child(crowd)
 	playing = true
 	autosave = 0
@@ -165,7 +181,7 @@ func settings() -> void:
 func save() -> bool:
 	if player.health.health<=0:
 		return false
-	var success := SaveGame.write(player,clock,weather,bag,wallet,shops) == OK
+	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {}) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
 		Widgets.label(page,"Ошибка записи сохранения",18,Widgets.ORANGE).position = Vector2(24,90)
@@ -208,7 +224,7 @@ func _input(event: InputEvent) -> void:
 			play()
 		else:
 			var store := Shops.nearby(player.position)
-			if store != Shops.Store.NONE:
+			if store != Shops.Store.NONE and Shops.open_at(clock.hour):
 				var shop := ShopView.new()
 				_show(Screen.SHOP,shop)
 				shop.build(self,store,play)
@@ -236,13 +252,15 @@ func _process(delta: float) -> void:
 	var eye := player.camera.global_position
 	weather.update(delta if playing else 0.0,clock,eye)
 	weather.flakes.visible = not (eye.x > 12 and eye.x < 24 and eye.z > 35 and eye.z < 65)
+	shift.update(delta if screen==Screen.PLAY else 0,clock.hour,eye)
+	district.facade.set_shader_parameter("hour",clock.hour)
 	district.update(eye,clock.night)
 	if screen == Screen.PLAY:
 		hud.status = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
 		var store := Shops.nearby(player.position)
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if store != Shops.Store.NONE:
-			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store]
+			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00"
 		autosave += delta
 		if autosave >= 60:
 			autosave = 0

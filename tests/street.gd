@@ -152,6 +152,8 @@ func run() -> void:
 	await frames(3)
 	player.pose.move(Vector2(0.3,0.1))
 	check(not gun.blocked and player.pose.direction(player.camera).dot(player.camera.global_basis.x)>0.2,"independent aim and sprint recovery")
+	game.pause()
+	await frames(145)
 	await audio.drain()
 	print("STREET PASSED" if failures==0 else "FAILED: %d" % failures)
 	quit(1 if failures else 0)

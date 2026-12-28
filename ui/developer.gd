@@ -1,13 +1,16 @@
 class_name Developer
 extends Control
 
+var frame_ms := 0.0
+var root_game: Node
 var stats: Label
 var player: Walker
 var output: TextEdit
 
 func build(game: Node, close: Callable) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var card := Widgets.panel(self,"Разработчик",720,close)
+	var card := Widgets.panel(self,"Диагностика района",840,close)
+	root_game = game
 	player = game.player
 	stats = Widgets.label(card,"",16,Widgets.ORANGE)
 	var clock: WorldClock = game.clock
@@ -51,7 +54,7 @@ func build(game: Node, close: Callable) -> void:
 	Widgets.label(card,"ЖУРНАЛ СИСТЕМ",15,Widgets.MUTED)
 	output = TextEdit.new()
 	output.editable = false
-	output.custom_minimum_size.y = 130
+	output.custom_minimum_size.y = 110
 	card.add_child(output)
 	output.text = "\n".join(game.history)
 	output.scroll_vertical = output.get_line_count()
@@ -70,9 +73,15 @@ func _number(parent: Node, title: String, value: float, limit: float, step: floa
 	spin.value_changed.connect(callback)
 	Widgets.row(parent,title).add_child(spin)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
-	stats.text = "%d FPS     /     %.1f МБ     /     XYZ  %.1f   %.1f   %.1f" % [
-		Engine.get_frames_per_second(), OS.get_static_memory_usage()/1048576.0,
-		player.position.x,player.position.y,player.position.z]
+	frame_ms = lerpf(frame_ms,delta*1000,0.18) if frame_ms>0 else delta*1000
+	var fps := Engine.get_frames_per_second()
+	var active: int = root_game.crowd.budget.active + root_game.shift.present
+	stats.text = "%d FPS   /   %.1f мс   /   %.1f МБ   /   отрисовок %d   /   объектов %d   /   NPC %d\n%s    •    %s    •    %s    /    XYZ  %.1f   %.1f   %.1f" % [
+		fps,frame_ms,OS.get_static_memory_usage()/1048576.0,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),active,
+		Preferences.PRESETS[root_game.prefs.values.preset],root_game.clock.display(),
+		WeatherManager.NAMES[root_game.weather.mode],player.position.x,player.position.y,player.position.z]
