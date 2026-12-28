@@ -7,7 +7,7 @@ func build(game: Node) -> void:
 	var gradient := GradientTexture2D.new()
 	gradient.gradient = Gradient.new()
 	gradient.gradient.offsets = PackedFloat32Array([0,0.25,0.72,1])
-	gradient.gradient.colors = PackedColorArray([Color("07121dfa"),Color("091726e5"),Color("10203622"),Color("10203611")])
+	gradient.gradient.colors = PackedColorArray([Color("0b1012ff"),Color("101518ed"),Color("0e12152d"),Color("11131515")])
 	shade.texture = gradient
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	add_child(shade)
@@ -23,14 +23,19 @@ func build(game: Node) -> void:
 		bar.size_flags_vertical = SIZE_SHRINK_END
 		tag.add_child(bar)
 	tag.add_theme_constant_override("separation",4)
-	Widgets.label(tag,"   МОСКВА    /    СНЕЖНЫЙ РАЙОН",15,Widgets.MUTED)
+	Widgets.label(tag,"   МОСКВА     /     ДЕКАБРЬ 1995",15,Widgets.MUTED)
 	var mark := Widgets.label(list,"NHM",116)
 	var bold := FontVariation.new()
 	bold.base_font = ThemeDB.fallback_font
-	bold.variation_embolden = 1.05
+	bold.variation_embolden = 0.5
 	mark.add_theme_font_override("font",bold)
+	var rule := ColorRect.new()
+	rule.color = Widgets.ORANGE
+	rule.custom_minimum_size = Vector2(72,2)
+	rule.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	list.add_child(rule)
 	var sub := Widgets.label(list,"В Москве ничего не происходит",20)
-	sub.custom_minimum_size.y = 66
+	sub.custom_minimum_size.y = 50
 	var start := Widgets.button(list,"Новая игра",game.start.bind(false),true)
 	var resume := Widgets.button(list,"Продолжить",game.start.bind(true))
 	resume.disabled = SaveGame.read().is_empty()
@@ -40,5 +45,5 @@ func build(game: Node) -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.y = 53
 		b.text = "   " + b.text
-	var foot := Widgets.label(self,"01    /    ЗИМА                        V1.2.0",14,Widgets.MUTED)
+	var foot := Widgets.label(self,"СНЕЖНЫЙ РАЙОН        /        V1.3.0",14,Widgets.MUTED)
 	foot.position = Vector2(82,647)

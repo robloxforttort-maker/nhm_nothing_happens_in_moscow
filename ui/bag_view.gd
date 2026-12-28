@@ -13,10 +13,13 @@ func build(bag: Inventory, close: Callable) -> void:
 	Widgets.label(list,"Выберите предмет, затем ячейку для переноса или объединения.",16,Widgets.MUTED)
 	grid = GridContainer.new()
 	grid.columns = 5
+	grid.add_theme_constant_override("h_separation",7)
+	grid.add_theme_constant_override("v_separation",7)
 	list.add_child(grid)
 	for i: int in Inventory.SIZE:
 		var cell := Widgets.button(grid,"",_click.bind(i))
 		cell.custom_minimum_size = Vector2(120,96)
+		cell.tooltip_text = "Ячейка %02d" % (i+1)
 		cell.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cell.mouse_entered.connect(_describe.bind(i))
 	info = Widgets.label(list,"",17,Widgets.ORANGE)

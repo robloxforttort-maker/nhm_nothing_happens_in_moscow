@@ -15,7 +15,8 @@ func build(game: Node, store: Shops.Store, close: Callable) -> void:
 	bag = game.bag
 	player = game.player
 	var card := Widgets.panel(self,Shops.TITLES[store],760,close)
-	balance = Widgets.label(card,"",20,Widgets.ORANGE)
+	var top := Widgets.row(card,"ЕЖЕДНЕВНО     09:00 — 19:00")
+	balance = Widgets.label(top,"",20,Widgets.ORANGE)
 	if store == Shops.Store.SECOND_HAND:
 		for id: String in Shops.PRICES:
 			var line := Widgets.row(card)

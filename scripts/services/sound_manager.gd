@@ -5,12 +5,21 @@ extends Node
 const RATE := 22050
 const LENGTHS := {"shot":0.84, "reload":0.75, "body":0.14, "head":0.22, "armor":0.28}
 var samples: Dictionary[String,PackedVector2Array] = {}
+var breathing := PackedVector2Array()
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.seed = 1995
 	for key: String in LENGTHS:
 		samples[key] = _render(key)
+	# Два неровных выдоха с шумом и тихим голосовым тоном.
+	var air := 0.0
+	for i: int in int(RATE*1.9):
+		var t := float(i)/RATE
+		air = lerpf(air,rng.randf_range(-1,1),0.24)
+		var wave := sin(TAU*109*t+sin(t*24)*2.1)
+		var env := pow(absf(sin(PI*t/0.95)),1.6)
+		breathing.append(Vector2.ONE*env*(air*0.45+wave*0.055)*(0.76+0.24*sin(t*38)))
 
 func _render(key: String) -> PackedVector2Array:
 	var frames := PackedVector2Array()
@@ -83,8 +92,33 @@ func _finish(voice: AudioStreamPlayer3D) -> void:
 	voice.queue_free()
 
 func drain() -> void:
+	# Игровой цикл перед вызовом уже остановлен.
 	# Даём микшеру завершить активные потоки до уничтожения дерева сцены.
 	if get_child_count() > 0:
 		for voice: AudioStreamPlayer3D in get_children():
 			voice.stop()
 		await get_tree().create_timer(0.15).timeout
+
+func strain(point: Vector3, variant: int, moan: bool) -> AudioStreamPlayer3D:
+	var sound := AudioStreamPlayer3D.new()
+	add_child(sound)
+	sound.global_position = point
+	sound.unit_size = 3
+	sound.max_distance = 16
+	if moan:
+		sound.stream = VOICES[4 if variant%3==0 else 1]
+		sound.pitch_scale = 0.79
+		sound.volume_db = -13
+		sound.attenuation_filter_cutoff_hz = 1350
+		sound.play()
+	else:
+		var stream := AudioStreamGenerator.new()
+		stream.mix_rate = RATE
+		stream.buffer_length = 2.1
+		sound.stream = stream
+		sound.play()
+		var playback := sound.get_stream_playback() as AudioStreamGeneratorPlayback
+		if playback:
+			playback.push_buffer(breathing)
+	get_tree().create_timer(2.35).timeout.connect(_finish.bind(sound))
+	return sound

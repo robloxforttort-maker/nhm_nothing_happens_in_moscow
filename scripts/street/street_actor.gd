@@ -7,7 +7,13 @@ enum Mode { PATROL, CHASE, FIRE, COVER, FLEE, HELP, DEFEND, DOWN, DEAD }
 @export var armed := false
 @onready var rig: PedestrianRig = $Pedestrian
 @onready var health: HealthComponent = $Health
+var job := Occupation.Role.RESIDENT
+var reduced := false
 var serial := 0
+var steering := StreetSteering.new()
+var recovery := ProneMotion.new()
+var attending := 0.0
+var _refuge := Vector3.ZERO
 var zones: Array[Hitbox] = []
 var _reaction := 0.0
 var _shout := 0.0
@@ -35,6 +41,8 @@ var _far_time := 0.0
 func _ready() -> void:
 	add_to_group("street")
 	rig.build(armed,serial)
+	Occupation.dress(rig,job)
+	RigBatch.merge(rig.hips)
 	if route.is_empty():
 		route = PackedVector3Array([position,position+Vector3.FORWARD*5])
 	ignore.append(get_rid())
@@ -86,6 +94,7 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 		collision_layer = 0
 		if weapon:
 			weapon.set_physics_process(false)
+		recovery.escape = info.direction.slide(Vector3.UP).normalized()
 		StreetRagdoll.drop(rig,info,velocity)
 		velocity = Vector3.ZERO
 		if info.source == session.player:
@@ -97,6 +106,7 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 		_die()
 
 func _die() -> void:
+	recovery.stop()
 	mode = Mode.DEAD
 	set_physics_process(false)
 	for area: Hitbox in zones:
@@ -112,6 +122,8 @@ func _bleed(delta: float) -> void:
 	if health.health <= 0:
 		_die()
 		return
+	attending = maxf(0,attending-delta)
+	recovery.advance(delta,rig,health.health,serial,session.player.global_position,attending>0 or health.bleeding<=0)
 	if health.bleeding > 0:
 		_stable = 0
 		_drip -= delta
@@ -126,14 +138,27 @@ func _bleed(delta: float) -> void:
 		if _stable > 35:
 			queue_free()
 
+func _escape(point: Vector3) -> void:
+	_danger = point
+	var away := (global_position-point).slide(Vector3.UP).normalized()
+	_refuge = global_position+away.rotated(Vector3.UP,(serial%7-3)*0.15)*22
+
 func _hear_shot() -> void:
-	if rig.fallen or _reaction>0 or global_position.distance_to(session.player.global_position)>18:
+	if rig.fallen or global_position.distance_to(session.player.global_position)>18:
+		return
+	if _reaction>0:
+		# Новая угроза рядом прерывает оказание помощи.
+		if global_position.distance_to(session.player.global_position)<4 and _patient!=null:
+			_patient = null
+			_aid = 0
+		_escape(session.player.global_position)
+		_reaction = maxf(_reaction,6)
 		return
 	if armed:
 		_alert = maxf(_alert,6)
 	else:
 		_reaction = 5
-		_danger = session.player.global_position
+		_escape(session.player.global_position)
 		_wait = 0
 
 func witness(victim: StreetActor, source: Vector3) -> void:
@@ -149,7 +174,7 @@ func witness(victim: StreetActor, source: Vector3) -> void:
 	if _reaction > 0 and is_instance_valid(_patient) and _patient.health.bleeding>0:
 		return
 	_reaction = 12
-	_danger = source
+	_escape(source)
 	_patient = null
 	_aid = 0
 	if serial%4 == 0 and victim.health.health>0:
@@ -160,18 +185,21 @@ func witness(victim: StreetActor, source: Vector3) -> void:
 
 func _respond(delta: float) -> void:
 	_reaction -= delta
-	var heading := (global_position-_danger).slide(Vector3.UP).normalized()
+	var goal := _refuge
+	var heading := (goal-global_position).normalized()
 	var speed := 3.9
 	mode = Mode.FLEE
 	var helping := false
 	if is_instance_valid(_patient) and _patient.mode==Mode.DOWN and _patient.health.bleeding>0:
 		mode = Mode.HELP
+		goal = _patient.rig.hips.global_position
 		var offset := (_patient.rig.hips.global_position-global_position).slide(Vector3.UP)
 		heading = offset.normalized()
 		speed = 3.0
 		if offset.length()<1.18 and has_sight(_patient.rig.hips.global_position):
 			speed = 0
 			helping = true
+			_patient.attending = 0.4
 			_aid += delta
 			if _aid >= 2.4:
 				_patient.health.bleeding = 0
@@ -180,6 +208,7 @@ func _respond(delta: float) -> void:
 			_aid = 0
 	elif serial%4 == 2 and global_position.distance_to(session.player.global_position)<14:
 		mode = Mode.DEFEND
+		goal = session.player.global_position
 		var offset := (session.player.global_position-global_position).slide(Vector3.UP)
 		heading = offset.normalized()
 		if offset.length()<1.6 and has_sight(session.player.global_position+Vector3.UP):
@@ -187,8 +216,11 @@ func _respond(delta: float) -> void:
 			if _cooldown <= 0:
 				_cooldown = 1.6
 				session.player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(6,session.player.global_position,heading))
-	if is_on_wall() and mode==Mode.FLEE:
-		heading = heading.rotated(Vector3.UP,PI/2 if serial%2 else -PI/2)
+	if mode==Mode.FLEE and global_position.distance_to(_refuge)<1.6:
+		speed = 0
+		heading = (_danger-global_position).normalized()
+	elif speed>0:
+		heading = steering.steer(self,goal,delta)
 	rotation.y = lerp_angle(rotation.y,atan2(-heading.x,-heading.z),minf(1,delta*9))
 	velocity = heading*speed
 	move_and_slide()
@@ -199,7 +231,7 @@ func set_distance(meters: float) -> void:
 	if rig.fallen:
 		return
 	visible = meters < 130
-	rig.detailed.visible = meters < 42
+	rig.detailed.visible = meters < (38 if rig.detailed.visible else 35)
 	set_physics_process(meters < 82)
 	if weapon:
 		weapon.set_physics_process(meters < 82)
@@ -217,9 +249,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var distance := global_position.distance_to(actor.global_position)
 	# На дальней дистанции обновляем шаги одной группой, без покадровой анимации.
-	if distance > 42:
+	var sparse := distance>42 or (reduced and _reaction<=0 and _alert<=0 and not armed)
+	if sparse:
 		_far_time += delta
-		if _far_time < 0.2:
+		if _far_time < (0.2 if distance>42 else 0.08):
 			return
 	if _far_time > 0:
 		delta = _far_time
@@ -265,13 +298,17 @@ func _physics_process(delta: float) -> void:
 	if _wait>0 or direction.length()<0.2:
 		speed = 0
 	else:
+		direction = steering.steer(self,goal,delta) if distance<42 else direction
 		rotation.y = lerp_angle(rotation.y,atan2(-direction.x,-direction.z),minf(1,delta*10))
 	velocity = direction.normalized()*speed
-	if distance > 42:
+	if sparse:
 		move_and_collide(velocity*delta)
 	else:
 		move_and_slide()
+	if rig.detailed.visible:
 		rig.animate(delta,speed,mode == Mode.FIRE)
+		if job==Occupation.Role.JANITOR:
+			Occupation.work(rig,job,false)
 	_stuck = _stuck+delta if speed>0 and get_position_delta().length()<0.002 else 0.0
 
 func _behind_cover(enemy: Vector3) -> Vector3:

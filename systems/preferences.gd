@@ -8,7 +8,7 @@ const DISTANCES := [95, 165, 265]
 const ACTIONS := ["move_forward", "move_back", "move_left", "move_right", "sprint", "jump", "crouch", "bag"]
 const DEFAULT_KEYS := [KEY_W, KEY_S, KEY_A, KEY_D, KEY_SHIFT, KEY_SPACE, KEY_CTRL, KEY_TAB]
 
-var values := {"resolution":0, "fullscreen":0, "vsync":1, "cap":2, "shadows":1,
+var values := {"density":1, "preset":1, "resolution":0, "fullscreen":0, "vsync":1, "cap":2, "shadows":1,
 	"distance":1, "effects":1, "volume":75, "sensitivity":40,
 	"developer":int(OS.is_debug_build() or OS.has_feature("nhm_test"))}
 var keys: Array = DEFAULT_KEYS.duplicate()
@@ -55,3 +55,12 @@ func apply(view: Window) -> void:
 	Engine.max_fps = CAPS[values.cap]
 	AudioServer.set_bus_volume_linear(0, values.volume / 100.0)
 	RenderingServer.directional_shadow_atlas_set_size(4096 if values.shadows == 2 else 2048, true)
+
+const PRESETS := ["Низкий","Средний","Высокий","Ультра","Пользовательский"]
+const MATRIX := [[0,0,0],[1,1,1],[2,1,2],[2,2,2]]
+func preset(index: int) -> void:
+	values.preset = index
+	if index<4:
+		values.shadows = MATRIX[index][0]
+		values.distance = MATRIX[index][1]
+		values.effects = MATRIX[index][2]

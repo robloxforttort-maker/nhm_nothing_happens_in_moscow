@@ -25,6 +25,7 @@ var phase := 0.0
 
 var fallen := false
 
+var cadence := 1.0
 var skin := BASE_SKIN
 
 static func surface(tint: Color) -> StandardMaterial3D:
@@ -68,7 +69,8 @@ func _joint(parent: Node3D, at: Vector3) -> Node3D:
 func build(guard: bool, variant: int) -> void:
 	armed = guard
 	phase = variant*2.4
-	trim = Color("384750") if guard else [Color("a94a32"),Color("386d68"),Color("a67535"),Color("455b87"),Color("73394d")][variant%5]
+	cadence = 0.92+0.027*(variant%7)
+	trim = Color("384750") if guard else [Color("783928"),Color("315751"),Color("89653a"),Color("445369"),Color("633544"),Color("5c564a"),Color("323634"),Color("41343b")][variant%8]
 	skin = [BASE_SKIN,Color("ae7453"),Color("efbc96"),Color("c28b64")][variant%4]
 	var scarf: Color = Color("773235") if guard else [Color("eab656"),Color("d4cbb5"),Color("79352c")][variant%3]
 	add_child(detailed)
@@ -79,11 +81,15 @@ func build(guard: bool, variant: int) -> void:
 	torso.add_child(head)
 	head.position.y = 0.58
 	_piece(hips,"pod",Vector3.ZERO,Vector3(0.45,0.28,0.34),METAL)
+	if variant%4==2 and not guard:
+		_piece(hips,"plate",Vector3.DOWN*0.07,Vector3(0.65,0.45,0.49),trim).rotation.x = PI
+		for i: int in 4:
+			_piece(torso,"pod",Vector3(-0.052,0.04+i*0.108,-0.203),Vector3(0.029,0.029,0.018),INK)
 	# Объёмная стёганая куртка, планка и воротник.
 	for i: int in 4:
-		_piece(torso,"plate",Vector3(0,0.02+i*0.139,0),Vector3(0.56,0.205,0.4),trim)
+		_piece(torso,"plate",Vector3(0,0.02+i*0.139,0),Vector3(0.50+0.019*(variant%4),0.205,0.4),trim)
 	_piece(torso,"box",Vector3(0,0.23,-0.18),Vector3(0.024,0.6,0.035),INK)
-	_piece(torso,"pod",Vector3.UP*0.47,Vector3(0.61,0.22,0.39),trim)
+	_piece(torso,"pod",Vector3.UP*0.47,Vector3(0.565,0.23,0.39),trim)
 	_piece(torso,"pod",Vector3.UP*0.55,Vector3(0.37,0.19,0.36),scarf)
 	if armed:
 		_piece(torso,"box",Vector3(0,0.31,-0.16),Vector3(0.42,0.34,0.14),INK)
@@ -99,7 +105,7 @@ func build(guard: bool, variant: int) -> void:
 			_piece(hips,"pod",Vector3(-0.239,0,0.028),Vector3(0.18,0.327,0.36),Color("57382b"))
 	_face(variant,INK if armed else scarf)
 	for side: int in [-1,1]:
-		var arm := _joint(torso,Vector3(side*0.302,0.43,0))
+		var arm := _joint(torso,Vector3(side*0.278,0.43,0))
 		var elbow := _joint(arm,Vector3.DOWN*0.32)
 		hands.append(arm)
 		elbows.append(elbow)
@@ -133,13 +139,16 @@ func _face(variant: int, hat: Color) -> void:
 		_piece(head,"pod",Vector3(0,0.021,-0.059),Vector3(0.218,0.127,0.18),hair)
 		_piece(head,"pod",Vector3(0,0.064,-0.139),Vector3(0.119,0.026,0.039),hair)
 	_piece(head,"pod",Vector3(0,0.14,0.065),Vector3(0.302,0.34,0.25),hair)
-	_piece(head,"pod",Vector3(0,0.269,0),Vector3(0.345,0.245,0.37),hat)
-	_piece(head,"plate",Vector3.UP*0.231,Vector3(0.37,0.085,0.398),hat)
+	_piece(head,"pod",Vector3(0,0.269,0),Vector3(0.316,0.219,0.338),hat)
+	_piece(head,"plate",Vector3.UP*0.231,Vector3(0.332,0.067,0.359),hat)
 	if armed:
 		_piece(head,"box",Vector3(0,0.22,-0.17),Vector3(0.26,0.026,0.173),INK)
-	_piece(head,"pod",Vector3(0,0.102,-0.15),Vector3(0.052,0.083,0.052),skin.darkened(0.09))
+	_piece(head,"pod",Vector3(0,0.102,-0.15),Vector3(0.039,0.073,0.047),skin.darkened(0.09))
 	_piece(head,"box",Vector3(0,0.048,-0.151),Vector3(0.085,0.013,0.017),Color("813f35"))
 	for side: int in [-1,1]:
+		if variant%4==0:
+			_piece(head,"pod",Vector3(side*0.148,0.147,0.016),Vector3(0.063,0.193,0.16),hat)
+		_piece(head,"pod",Vector3(side*0.068,0.098,-0.113),Vector3(0.078,0.052,0.04),skin.lerp(Color("b3685d"),0.26))
 		_piece(head,"pod",Vector3(side*0.139,0.119,0),Vector3(0.051,0.088,0.06),skin)
 		_piece(head,"pod",Vector3(side*0.052,0.139,-0.139),Vector3(0.047,0.019,0.014),Color("e5d5c6"))
 		_piece(head,"pod",Vector3(side*0.052,0.139,-0.145),Vector3(0.018,0.02,0.013),INK)
@@ -148,14 +157,16 @@ func _face(variant: int, hat: Color) -> void:
 		if variant%5==1:
 			_piece(head,"box",Vector3(side*0.055,0.155,-0.16),Vector3(0.107,0.009,0.01),INK)
 			_piece(head,"box",Vector3(side*0.104,0.136,-0.16),Vector3(0.009,0.046,0.01),INK)
-		_piece(head,"box",Vector3(side*0.056,0.173,-0.138),Vector3(0.067,0.014,0.022),hair)
+		_piece(head,"box",Vector3(side*0.056,0.173,-0.138),Vector3(0.066,0.012,0.022),hair).rotation.z = side*(variant%3-1)*0.105
 
 func animate(delta: float, speed: float, aiming: bool) -> void:
 	if fallen:
 		return
-	phase += delta*(2.1+3.6*speed)
+	phase += delta*cadence*(2.1+minf(9.8,3.6*speed))
 	var stride := minf(1,speed*0.72)
-	hips.position.y = 0.95-absf(cos(phase))*stride*0.045
+	hips.position.x = 0.018*sin(phase)*stride
+	hips.rotation.y = -0.07*sin(phase)*stride
+	hips.position.y = 0.95-absf(cos(phase))*stride*0.032
 	torso.rotation = Vector3(-stride*0.08,sin(phase)*stride*0.1,sin(phase)*0.035*stride)
 	torso.position.y = 0.09+sin(phase)*0.01
 	head.rotation = Vector3(sin(phase)*0.028,sin(phase*0.45)*0.22 if not aiming else 0.0,0)

@@ -3,6 +3,8 @@ extends Node3D
 
 # Group primitives by city block and material to limit draw calls.
 var batches: Dictionary = {}
+var metal := StandardMaterial3D.new()
+var timber := ShaderMaterial.new()
 var solid := StandardMaterial3D.new()
 var pavement := ShaderMaterial.new()
 var glow := StandardMaterial3D.new()
@@ -29,6 +31,11 @@ func _ready() -> void:
 	pavement.set_shader_parameter("grain",grain)
 	facade.shader = preload("res://world/facade.gdshader")
 	facade.set_shader_parameter("grain",grain)
+	metal.vertex_color_use_as_albedo = true
+	metal.metallic = 0.44
+	metal.roughness = 0.61
+	timber.shader = preload("res://world/timber.gdshader")
+	timber.set_shader_parameter("grain",grain)
 	glow.emission_enabled = true
 	glow.emission = Color("ffbd6a")
 	pine.top_radius = 0
@@ -36,7 +43,7 @@ func _ready() -> void:
 	pine.height = 1
 	pine.radial_segments = 9
 
-func box(pos: Vector3, size: Vector3, color: Color, collision := false, kind := "solid") -> void:
+func box(pos: Vector3, size: Vector3, color: Color, collision := false, kind := "solid", rotation_basis := Basis.IDENTITY) -> void:
 	var group := Vector3i(floori(pos.x/100), floori(pos.z/100), 0)
 	if size.length() < 8.0 and kind != "glow":
 		group.z = 1
@@ -45,7 +52,7 @@ func box(pos: Vector3, size: Vector3, color: Color, collision := false, kind := 
 	var key := [group,kind]
 	if not batches.has(key):
 		batches[key] = []
-	batches[key].append([Transform3D(Basis.from_scale(size),pos),color])
+	batches[key].append([Transform3D(rotation_basis*Basis.from_scale(size),pos),color])
 	if collision:
 		obstacle(pos,size)
 
@@ -81,10 +88,11 @@ func finish() -> void:
 			multi.set_instance_color(i,parts[i][1])
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = multi
-		batch.material_override = {"ground":pavement,"solid":solid,"pine":solid,"glow":glow,"wall":facade}[key[1]]
+		batch.material_override = {"metal":metal,"timber":timber,"ground":pavement,"solid":solid,"pine":solid,"glow":glow,"wall":facade}[key[1]]
 		add_child(batch)
 		if key[0].z:
 			detail.append(batch)
+			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	batches.clear()
 	var mesh := ImmediateMesh.new()
 	var ink := StandardMaterial3D.new()

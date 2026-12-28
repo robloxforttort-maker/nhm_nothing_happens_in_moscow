@@ -60,3 +60,6 @@ func purchase_pistol(player: Walker, wallet: Wallet) -> String:
 	stock.pistol -= 1
 	player.equip_pistol()
 	return "Пистолет экипирован"
+
+static func open_at(hour: float) -> bool:
+	return hour>=9 and hour<19

@@ -100,7 +100,6 @@ func storefront(z: float, armory: bool) -> void:
 			city.box(shelf,Vector3(0.43,0.08,3.5),CREAM)
 			for j: int in 7:
 				city.box(shelf+Vector3(0,0.24,j*0.46-1.36),Vector3(0.31,0.44,0.4),[TEAL,WOOD,RED,GOLD][(row+j)%4])
-	merchant(counter+Vector3(1,0,0),paint)
 	var light := OmniLight3D.new()
 	light.position = base+Vector3(5,2.4,0)
 	light.light_color = Color("ffdfab")
@@ -109,22 +108,6 @@ func storefront(z: float, armory: bool) -> void:
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = 28
 	city.add_child(light)
-
-func merchant(p: Vector3, apron: Color) -> void:
-	var skin := Color("dfaa83")
-	city.obstacle(p+Vector3.UP*0.9,Vector3(0.46,1.8,0.62))
-	city.box(p+Vector3.UP*1.15,Vector3(0.38,0.75,0.53),apron)
-	city.box(p+Vector3.UP*1.68,Vector3(0.3,0.32,0.29),skin)
-	city.box(p+Vector3.UP*1.85,Vector3(0.33,0.11,0.33),Color("523d32"))
-	city.box(p+Vector3(-0.16,1.65,0),Vector3(0.05,0.06,0.05),skin.darkened(0.1))
-	city.box(p+Vector3(-0.155,1.59,0),Vector3(0.02,0.014,0.1),WOOD)
-	city.box(p+Vector3(-0.2,1.35,0.11),Vector3(0.02,0.08,0.13),CREAM)
-	for side: int in [-1,1]:
-		city.box(p+Vector3(-0.155,1.7,side*0.067),Vector3(0.016,0.026,0.034),IRON)
-		city.box(p+Vector3(0,0.42,side*0.14),Vector3(0.24,0.84,0.2),IRON)
-		city.box(p+Vector3(-0.05,1.31,side*0.34),Vector3(0.24,0.43,0.16),CREAM)
-		city.box(p+Vector3(-0.27,1.14,side*0.34),Vector3(0.45,0.15,0.16),CREAM)
-		city.box(p+Vector3(-0.54,1.14,side*0.34),Vector3(0.16,0.13,0.14),skin)
 
 func kiosk(p: Vector3, title: String) -> void:
 	city.box(p+Vector3.UP*1.29,Vector3(2.5,2.58,3.8),TEAL,true)

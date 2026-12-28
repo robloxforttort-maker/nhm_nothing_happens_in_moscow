@@ -3,6 +3,7 @@ extends Control
 
 const TITLES := ["Вперёд","Назад","Влево","Вправо","Бег","Прыжок","Приседание","Инвентарь"]
 var prefs := Preferences.new()
+var fields: Dictionary[String,OptionButton] = {}
 var waiting := -1
 var bindings: Array[Button] = []
 var hint: Label
@@ -12,15 +13,20 @@ func build(close: Callable, apply: Callable) -> void:
 	var card := Widgets.panel(self,"Настройки",950,close)
 	var line := Widgets.row(card)
 	line.add_theme_constant_override("separation",48)
-	var video := Widgets.column(line,9)
+	var video := Widgets.column(line,5)
 	video.custom_minimum_size.x = 402
-	var keys := Widgets.column(line,7)
+	var keys := Widgets.column(line,5)
 	keys.size_flags_horizontal = SIZE_EXPAND_FILL
 	Widgets.label(video,"ЭКРАН И ЗВУК",15,Widgets.ORANGE)
 	Widgets.label(keys,"УПРАВЛЕНИЕ",15,Widgets.ORANGE)
 	var resolutions := []
 	for size_px: Vector2i in Preferences.RESOLUTIONS:
 		resolutions.append("%d × %d" % [size_px.x,size_px.y])
+	fields["preset"] = Widgets.choice(video,"Графика",Preferences.PRESETS,prefs.values.preset,func(index: int) -> void:
+		prefs.preset(index)
+		for name: String in ["shadows","distance","effects"]:
+			fields[name].select(prefs.values[name])
+	)
 	_option(video,"resolution","Разрешение",resolutions)
 	_option(video,"fullscreen","Режим",["В окне","Полный экран"])
 	_option(video,"vsync","VSync",["Выкл.","Вкл."])
@@ -37,6 +43,7 @@ func build(close: Callable, apply: Callable) -> void:
 		for state: String in ["normal","hover","pressed"]:
 			b.get_theme_stylebox(state).set_content_margin_all(5)
 		bindings.append(b)
+	_option(keys,"density","Людей при старте",["Мало","Обычно","Много"])
 	_slider(keys,"sensitivity","Мышь",1)
 	hint = Widgets.label(card,"Выберите кнопку и нажмите новую клавишу. Esc отменяет ввод.",15,Widgets.MUTED)
 	Widgets.button(card,"Применить",func() -> void:
@@ -50,7 +57,12 @@ func build(close: Callable, apply: Callable) -> void:
 	,true)
 
 func _option(parent: Node, key: String, title: String, choices: Array) -> void:
-	Widgets.choice(parent,title,choices,prefs.values[key],func(index: int) -> void: prefs.values[key] = index)
+	fields[key] = Widgets.choice(parent,title,choices,prefs.values[key],func(index: int) -> void:
+		prefs.values[key] = index
+		if key in ["shadows","distance","effects"]:
+			prefs.values.preset = 4
+			fields["preset"].select(4)
+	)
 
 func _slider(parent: Node, key: String, title: String, minimum: int) -> void:
 	var line := Widgets.row(parent,title)

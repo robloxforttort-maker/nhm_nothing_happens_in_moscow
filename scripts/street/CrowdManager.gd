@@ -7,6 +7,10 @@ const GUARD := preload("res://scenes/street/NPC_Armed.tscn")
 var _refresh := 0.0
 var far_models := MultiMesh.new()
 var used := 0
+var budget := PopulationBudget.new()
+var paths: Footpaths
+var residents: Dictionary = {}
+var _serial := 0
 
 func _ready() -> void:
 	# Три улицы, по два тротуара и три отрезка между перекрёстками.
@@ -26,6 +30,10 @@ func _ready() -> void:
 		for z: int in [-50,50,150]:
 			_spawn(Vector3(x-12,0,z),Vector3(x+12,0,z),false,Vector3.ZERO)
 			_spawn(Vector3(x-8,0,z-42),Vector3(x+8,0,z-42),false,Vector3.ZERO)
+	if budget.density==2:
+		for i: int in 16:
+			var origin := Vector3(-7.7 if i%2 else 7.7,0,-15-10*i)
+			_spawn(origin,origin+Vector3.FORWARD*6,false,Vector3.ZERO)
 	# Один пакет дальних силуэтов на весь район, обновление около четырёх раз в секунду.
 	var group := MultiMeshInstance3D.new()
 	var material := StandardMaterial3D.new()
@@ -41,11 +49,19 @@ func _ready() -> void:
 	_update_distance()
 
 func _spawn(a: Vector3,b: Vector3,guard: bool,cover: Vector3) -> void:
+	_serial += 1
+	if budget.density==0 and _serial%3==0 and not guard:
+		return
 	var actor := (GUARD if guard else WALKER).instantiate() as StreetActor
-	actor.serial = get_child_count()+1
+	actor.serial = _serial
+	actor.steering.paths = paths
+	actor.job = Occupation.Role.GUARD if guard else (Occupation.Role.JANITOR if _serial%11==0 else Occupation.Role.RESIDENT)
 	actor.route = PackedVector3Array([a,b])
 	actor.shelter = cover
 	actor.position = a
+	var saved: Variant = residents.get(_serial)
+	if saved is Vector3 and saved.is_finite() and saved.distance_to(a)<90:
+		actor.position = saved
 	add_child(actor)
 
 func _process(delta: float) -> void:
@@ -56,13 +72,18 @@ func _process(delta: float) -> void:
 
 func _update_distance() -> void:
 	used = 0
+	var group: Array[StreetActor] = []
+	for child: Node in get_children():
+		if child is StreetActor and not child.rig.fallen:
+			group.append(child)
+	budget.adjust(Engine.get_frames_per_second())
+	budget.select(group,session.player.global_position)
 	for child: Node in get_children():
 		var actor := child as StreetActor
 		if actor == null or actor.rig.fallen:
 			continue
 		var distance := actor.global_position.distance_to(session.player.global_position)
-		actor.set_distance(distance)
-		if distance < 42 or distance >= 130:
+		if actor.rig.detailed.visible or distance >= 130:
 			continue
 		var at := actor.transform
 		_piece(at,Vector3.UP*1.25,Vector3(0.62,0.7,0.36),actor.rig.trim)
@@ -75,3 +96,10 @@ func _piece(at: Transform3D, offset: Vector3, size: Vector3, tint: Color) -> voi
 	far_models.set_instance_transform(used,at*Transform3D(Basis.from_scale(size),offset))
 	far_models.set_instance_color(used,tint)
 	used += 1
+
+func snapshot() -> Dictionary:
+	var data := residents.duplicate()
+	for child: Node in get_children():
+		if child is StreetActor and not child.rig.fallen:
+			data[child.serial] = child.position
+	return data
