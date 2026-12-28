@@ -36,10 +36,10 @@ func run() -> void:
 			civilian = actor
 		if not actor.is_physics_processing():
 			sleeping += 1
-	check(actors.size()==48 and guards==6,"48 street actors with six guards")
+	check(actors.size()>=120 and guards==6,"120+ street actors with six guards")
 	check(sleeping>0 and crowd.far_models.visible_instance_count>0,"sleep and distant geometry")
 	check(game.page is CombatHUD and game.page.player==player,"HUD automatically tracks player")
-	check(audio.samples.size()==5 and audio.VOICES.size()==6 and audio.VOICES[0].get_length()>0 and audio.samples["body"]!=audio.samples["head"] and audio.samples["armor"]!=audio.samples["body"],"distinct generated sound buffers")
+	check(audio.samples.size()==9 and audio.VOICES.size()==6 and audio.VOICES[0].get_length()>0 and audio.samples["body"]!=audio.samples["head"] and audio.samples["armor"]!=audio.samples["body"],"distinct generated sound buffers")
 	var initial := civilian.position
 	await frames(18)
 	check(civilian.position.distance_to(initial)>0.1 and civilian.rig.legs[0].rotation.x!=0,"walking and animation")
@@ -88,8 +88,10 @@ func run() -> void:
 	player.position = Vector3(0,0,21)
 	await frames(30)
 	check(guard.weapon.ammo<12 and player.health.health<100 and game.hud.damage>0,"armed shot and player vignette")
-	var from := player.position + Vector3.UP*1.12
-	gun.try_fire(from,from.direction_to(guard.position+Vector3.UP*1.12),skip)
+	# Проверяем именно броню торса. При анимации оружия руки перекрывают переднюю часть корпуса.
+	var chest := guard.zones[1].global_position
+	var from := chest + guard.global_basis.z * 0.85
+	gun.try_fire(from,from.direction_to(chest),skip)
 	check(is_equal_approx(guard.health.health,80.96),"armor reduces damage")
 	check(guard.mode==StreetActor.Mode.DOWN and guard.rig.fallen,"first armored hit disables guard")
 	await frames(140)
@@ -99,7 +101,7 @@ func run() -> void:
 	check(not game.playing and not player.active and game.screen==game.Screen.DEAD,"death locks play and saving")
 	game.start(false)
 	await frames(3)
-	check(game.player.health.health==100 and get_nodes_in_group("street").size()==48,"fresh session resets life and crowd")
+	check(game.player.health.health==100 and get_nodes_in_group("street").size()==actors.size(),"fresh session resets life and crowd")
 	game.crowd.set_process(false)
 	var pedestrian := get_nodes_in_group("street")[0] as StreetActor
 	pedestrian.position = Vector3(0,0,39)

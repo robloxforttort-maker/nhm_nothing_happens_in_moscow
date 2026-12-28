@@ -8,7 +8,7 @@ const DISTANCES := [95, 165, 265]
 const ACTIONS := ["move_forward", "move_back", "move_left", "move_right", "sprint", "jump", "crouch", "bag"]
 const DEFAULT_KEYS := [KEY_W, KEY_S, KEY_A, KEY_D, KEY_SHIFT, KEY_SPACE, KEY_CTRL, KEY_TAB]
 
-var values := {"density":1, "preset":1, "resolution":0, "fullscreen":0, "vsync":1, "cap":2, "shadows":1,
+var values := {"cover":1,"trails":1,"materials":1,"architecture":1,"trees":1,"density":1, "preset":1, "resolution":0, "fullscreen":0, "vsync":1, "cap":2, "shadows":1,
 	"distance":1, "effects":1, "volume":75, "sensitivity":40,
 	"developer":int(OS.is_debug_build() or OS.has_feature("nhm_test"))}
 var keys: Array = DEFAULT_KEYS.duplicate()
@@ -64,3 +64,5 @@ func preset(index: int) -> void:
 		values.shadows = MATRIX[index][0]
 		values.distance = MATRIX[index][1]
 		values.effects = MATRIX[index][2]
+		for key: String in ["cover","trails","materials","architecture","trees"]:
+			values[key] = mini(2,index)

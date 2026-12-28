@@ -30,6 +30,9 @@ static func drop(rig: PedestrianRig, hit: DamageInfo, motion: Vector3) -> void:
 static func _body(rig: Node3D, bone: Node3D, offset: Vector3, size: Vector3, mass: float, motion: Vector3) -> RigidBody3D:
 	var body := RigidBody3D.new()
 	body.mass = mass
+	var cloth := PhysicsMaterial.new()
+	cloth.friction = 0.23
+	body.physics_material_override = cloth
 	body.collision_layer = 0
 	body.collision_mask = 1
 	body.angular_damp = 1.5

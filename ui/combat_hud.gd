@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	var cam := player.camera
 	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
 		var point := actor.global_position + Vector3.UP*1.9
-		if actor.rig.fallen or cam.global_position.distance_squared_to(point)>32*32:
+		if actor.rig.fallen or not player.weapon or cam.global_position.distance_squared_to(point)>12*12:
 			continue
 		if not cam.is_position_in_frustum(point):
 			continue

@@ -55,10 +55,10 @@ func run() -> void:
 	check(resident.position.distance_to(pos)<0.01,"resident restored")
 	game.prefs.values.density = 0
 	game.start(false)
-	check(get_nodes_in_group("street").size()<48,"lower density")
+	check(get_nodes_in_group("street").size()<80,"lower density")
 	game.prefs.values.density = 2
 	game.start(false)
-	check(get_nodes_in_group("street").size()==64,"higher density")
+	check(get_nodes_in_group("street").size()>=180,"higher density")
 	var actor := get_nodes_in_group("street")[1] as StreetActor
 	actor.position = Vector3(0,0,37)
 	game.player.position = Vector3(0,0,41)

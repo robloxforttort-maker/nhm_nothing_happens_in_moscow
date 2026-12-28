@@ -12,7 +12,7 @@ func utility(at: Vector3, commercial: bool) -> void:
 	var width := 12.0
 	var paint := Color("786859") if commercial else Color("555e5a")
 	city.box(at+Vector3.UP*1.49,Vector3(width,2.98,5),paint,true)
-	city.box(at+Vector3.UP*3,Vector3(width+0.28,0.17,5.34),SNOW)
+	city.box(at+Vector3.UP*3,Vector3(width+0.28,0.17,5.34),SNOW,false,"cap")
 	for i: int in 3:
 		var door := at+Vector3((i-1)*3.9,1.24,2.54)
 		city.box(door,Vector3(3.58,2.48,0.09),SLATE)
@@ -42,18 +42,23 @@ func yard(p: Vector3) -> void:
 		city.box(p+Vector3(i*0.47-1.1,0.7,-0.8),Vector3(0.42,1.4,0.06),RUST if i%3 else SLATE)
 	city.box(p+Vector3(1.5,1.41,-0.8),Vector3(5.6,0.05,0.17),SNOW)
 
-func bare_tree(p: Vector3, h: float, rng: RandomNumberGenerator) -> void:
+func playground(center: Vector3,utility: bool) -> void:
+	var p := center+Vector3(-13,0,-4)
+	if utility:
+		city.box(p+Vector3.UP*1.8,Vector3(5,3.6,3.9),Color("76756a"),true)
+		city.box(p+Vector3.UP*3.64,Vector3(5.4,.16,4.14),SNOW,false,"cap")
+		city.box(p+Vector3(0,1.42,2),Vector3(2,2.84,.16),SLATE)
+		for i: int in 6:
+			city.box(p+Vector3(0,.42+i*.12,2.09),Vector3(1.81,.064,.061),RUST)
+		return
+	for x: int in [-2,2]:
+		city.box(p+Vector3(x,1.4,0),Vector3(.11,2.8,.11),RUST,true)
+	city.box(p+Vector3.UP*2.8,Vector3(4.12,.11,.11),RUST)
+	for x: int in [-1,1]:
+		city.box(p+Vector3(x,.61,0),Vector3(.91,.12,.51),Color("886035"),true,"timber")
+		for i: int in [-1,1]:
+			city.box(p+Vector3(x+.41*i,1.68,0),Vector3(.032,2.15,.032),SLATE)
 	for i: int in 7:
-		var origin := p+Vector3.UP*h*(0.32+i*0.075)
-		var axis := Vector3.RIGHT.rotated(Vector3.UP,i*2.4+rng.randf()*0.45)
-		var tip := origin+(axis*0.23+Vector3.UP*0.24)*h
-		_branch(origin,tip,0.103)
-		_branch(tip,tip+(axis*0.09+Vector3.UP*0.23)*h,0.048)
-		_branch(tip,tip+(axis.rotated(Vector3.UP,0.86)*0.17+Vector3.UP*0.09)*h,0.039)
-
-func _branch(a: Vector3,b: Vector3,r: float) -> void:
-	var size := Vector3(r,a.distance_to(b),r)
-	var basis := Basis(Quaternion(Vector3.UP,a.direction_to(b)))
-	city.box((a+b)/2,size,Color("493f39"),false,"solid",basis)
-	if r>0.07:
-		city.box((a+b)/2+Vector3.UP*0.08,size*Vector3(0.77,0.94,0.65),SNOW,false,"solid",basis)
+		city.box(center+Vector3(11,.31+.31*i,6),Vector3(1.6,.07,.07),RUST)
+	for x: float in [10.2,11.8]:
+		city.box(center+Vector3(x,1.2,6),Vector3(.11,2.4,.11),SLATE,true)

@@ -2,12 +2,16 @@ class_name StreetActor
 extends CharacterBody3D
 @onready var session: SessionEvents = get_node("/root/GameManager")
 
-enum Mode { PATROL, CHASE, FIRE, COVER, FLEE, HELP, DEFEND, DOWN, DEAD }
+enum Mode { PATROL, CHASE, FIRE, COVER, FLEE, HELP, DEFEND, SURRENDER, FREEZE, DOWN, DEAD }
 
 @export var armed := false
 @onready var rig: PedestrianRig = $Pedestrian
 @onready var health: HealthComponent = $Health
 var job := Occupation.Role.RESIDENT
+var employee := false
+var _fear := 0.0
+var _response := 0
+var _strike := 0.0
 var reduced := false
 var serial := 0
 var steering := StreetSteering.new()
@@ -39,7 +43,7 @@ var _think := 0.0
 var _far_time := 0.0
 
 func _ready() -> void:
-	add_to_group("street")
+	add_to_group("staff" if employee else "street")
 	rig.build(armed,serial)
 	Occupation.dress(rig,job)
 	RigBatch.merge(rig.hips)
@@ -111,7 +115,8 @@ func _die() -> void:
 	set_physics_process(false)
 	for area: Hitbox in zones:
 		area.collision_layer = 0
-	create_tween().tween_interval(14).finished.connect(queue_free)
+	if not employee:
+		create_tween().tween_interval(14).finished.connect(queue_free)
 
 func _bleed(delta: float) -> void:
 	if mode != Mode.DOWN:
@@ -135,7 +140,7 @@ func _bleed(delta: float) -> void:
 				_pool.scale += Vector3(0.06,0,0.06)
 	else:
 		_stable += delta
-		if _stable > 35:
+		if _stable > 35 and not employee:
 			queue_free()
 
 func _escape(point: Vector3) -> void:
@@ -143,8 +148,45 @@ func _escape(point: Vector3) -> void:
 	var away := (global_position-point).slide(Vector3.UP).normalized()
 	_refuge = global_position+away.rotated(Vector3.UP,(serial%7-3)*0.15)*22
 
+func threatened(origin: Vector3) -> void:
+	if rig.fallen or not visible:
+		return
+	if armed:
+		_alert = 8
+		return
+	if _fear<=0:
+		_response = (serial*7+int(origin.x/4))%4
+		_response = posmod(_response,4)
+		if employee and _response in [1,3]:
+			_response = 0
+		if _response!=2 and _shout<=0:
+			get_node("/root/SoundManager").cry(rig.head.global_position,serial,true)
+			_shout = 6
+		_escape(origin)
+		_patient = null
+		_wait = 0
+	_fear = 3.6
+	_reaction = maxf(_reaction,4.0)
+
+func _freeze(delta: float) -> void:
+	mode = Mode.SURRENDER if _response==0 else Mode.FREEZE
+	velocity = Vector3.ZERO
+	var toward := session.player.global_position-global_position
+	rotation.y = lerp_angle(rotation.y,atan2(-toward.x,-toward.z),minf(1,delta*7))
+	rig.animate(delta,0,false)
+	for i: int in 2:
+		if mode==Mode.SURRENDER:
+			rig.hands[i].rotation.z = (i*2-1)*1.88
+			rig.hands[i].rotation.x = 0.31
+			rig.elbows[i].rotation.z = (i*2-1)*1.05
+			rig.elbows[i].rotation.x = 0.23+0.055*sin(rig.phase*5)
+		else:
+			rig.hands[i].rotation.x = 0.49
+			rig.elbows[i].rotation.x = 1.73
+			rig.head.rotation.x = -0.28
+
 func _hear_shot() -> void:
-	if rig.fallen or global_position.distance_to(session.player.global_position)>18:
+	if rig.fallen or employee or global_position.distance_to(session.player.global_position)>18:
 		return
 	if _reaction>0:
 		# Новая угроза рядом прерывает оказание помощи.
@@ -185,9 +227,16 @@ func witness(victim: StreetActor, source: Vector3) -> void:
 
 func _respond(delta: float) -> void:
 	_reaction -= delta
+	_fear = maxf(0,_fear-delta)
+	if _fear>0 and _response in [0,2]:
+		_freeze(delta)
+		return
+	if employee:
+		_reaction = 0
+		return
 	var goal := _refuge
 	var heading := (goal-global_position).normalized()
-	var speed := 3.9
+	var speed := 3.25
 	mode = Mode.FLEE
 	var helping := false
 	if is_instance_valid(_patient) and _patient.mode==Mode.DOWN and _patient.health.bleeding>0:
@@ -206,32 +255,36 @@ func _respond(delta: float) -> void:
 				_reaction = 0
 		else:
 			_aid = 0
-	elif serial%4 == 2 and global_position.distance_to(session.player.global_position)<14:
+	elif ((_fear>0 and _response==3) or (_fear<=0 and serial%4==2)) and global_position.distance_to(session.player.global_position)<14:
 		mode = Mode.DEFEND
+		speed = 2.12
 		goal = session.player.global_position
 		var offset := (session.player.global_position-global_position).slide(Vector3.UP)
 		heading = offset.normalized()
-		if offset.length()<1.6 and has_sight(session.player.global_position+Vector3.UP):
+		if offset.length()<1.34 and has_sight(session.player.global_position+Vector3.UP):
 			speed = 0
 			if _cooldown <= 0:
 				_cooldown = 1.6
+				_strike = 0.29
+			if _strike>0 and _strike<=delta:
 				session.player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(6,session.player.global_position,heading))
+	_strike = maxf(0,_strike-delta)
 	if mode==Mode.FLEE and global_position.distance_to(_refuge)<1.6:
 		speed = 0
 		heading = (_danger-global_position).normalized()
 	elif speed>0:
 		heading = steering.steer(self,goal,delta)
 	rotation.y = lerp_angle(rotation.y,atan2(-heading.x,-heading.z),minf(1,delta*9))
-	velocity = heading*speed
+	velocity = velocity.move_toward(heading*speed,delta*6.8)
 	move_and_slide()
-	rig.animate(delta,speed,false)
-	rig.react(helping,mode==Mode.FLEE,mode==Mode.DEFEND and _cooldown>1.3)
+	rig.animate(delta,velocity.length(),false)
+	rig.react(helping,mode==Mode.FLEE,mode==Mode.DEFEND and _strike>0 and _strike<0.17)
 
 func set_distance(meters: float) -> void:
 	if rig.fallen:
 		return
 	visible = meters < 130
-	rig.detailed.visible = meters < (38 if rig.detailed.visible else 35)
+	rig.detailed.visible = meters < (27 if rig.detailed.visible else 24)
 	set_physics_process(meters < 82)
 	if weapon:
 		weapon.set_physics_process(meters < 82)
@@ -243,6 +296,8 @@ func has_sight(point: Vector3) -> bool:
 func _physics_process(delta: float) -> void:
 	if rig.fallen:
 		_bleed(delta)
+		return
+	if employee and _reaction<=0:
 		return
 	var actor := session.player
 	if not actor or not session.in_play:

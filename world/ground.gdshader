@@ -1,4 +1,6 @@
 shader_type spatial;
+uniform int quality=1;
+uniform float depth;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 varying vec3 location;
 varying vec3 tint;
@@ -33,5 +35,7 @@ void fragment() {
 	float dirt = 1.-smoothstep(0.08,1.9,abs(center-5.7)+patch*0.66);
 	surface = mix(surface,vec3(0.27,0.24,0.21),dirt*(0.25+grit*0.67));
 	float yard = smoothstep(10.,21.,center);
+	surface = mix(surface,vec3(.65,.7,.73),smoothstep(5.,9.,center)*depth*1.75);
+	if(quality>0) NORMAL_MAP=vec3(.5+(.11*float(quality))*(grit-.5),.5+.19*(fine-.5),1.);
 	ALBEDO = surface*(0.82+0.18*grit-0.25*yard);
 }
