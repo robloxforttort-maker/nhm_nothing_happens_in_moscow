@@ -4,11 +4,19 @@ extends Node3D
 
 signal ammo_changed(ammo: int, magazine_size: int)
 signal fired
+signal reload_started
 
 const HIT_MASK: int = 1 | 4 # world | hitboxes
 
 @export var data: WeaponData
 
+# Отрицательный резерв сохраняет бесконечный запас на полигоне.
+var reserve := -1
+var wielder: Node3D
+var aiming := false
+var reload_progress: float:
+	get:
+		return 1.0 - _reload_left / data.reload_time if reloading else 0.0
 var ammo: int = 0
 var reloading: bool = false
 
@@ -26,7 +34,11 @@ func _physics_process(delta: float) -> void:
 		_reload_left -= delta
 		if _reload_left <= 0.0:
 			reloading = false
-			ammo = data.magazine_size
+			var refill := data.magazine_size - ammo
+			if reserve >= 0:
+				refill = mini(refill,reserve)
+				reserve -= refill
+			ammo += refill
 			ammo_changed.emit(ammo, data.magazine_size)
 
 
@@ -44,10 +56,11 @@ func equip(new_data: WeaponData) -> void:
 
 
 func reload() -> void:
-	if reloading or ammo == data.magazine_size:
+	if reloading or reserve == 0 or ammo == data.magazine_size:
 		return
 	reloading = true
 	_reload_left = data.reload_time
+	reload_started.emit()
 
 
 ## Shoots from `origin` along `direction`. Returns false if it could not fire.
@@ -70,7 +83,7 @@ func _apply_spread(direction: Vector3) -> Vector3:
 	var side: Vector3 = direction.cross(Vector3.UP)
 	if side.length_squared() < 0.001:
 		side = direction.cross(Vector3.RIGHT)
-	var angle: float = deg_to_rad(data.spread_degrees) * sqrt(randf())
+	var angle: float = deg_to_rad(data.spread_degrees) * sqrt(randf()) * (0.25 if aiming else 1.0)
 	var tilted: Vector3 = direction.rotated(side.normalized(), angle)
 	return tilted.rotated(direction, randf() * TAU)
 
@@ -85,4 +98,6 @@ func _cast_bullet(origin: Vector3, direction: Vector3, exclude: Array[RID]) -> v
 	var hitbox := result["collider"] as Hitbox
 	if hitbox:
 		var point: Vector3 = result["position"]
-		hitbox.take_hit(DamageInfo.new(data.damage, point, direction))
+		var hit := DamageInfo.new(data.damage,point,direction)
+		hit.source = wielder
+		hitbox.take_hit(hit)
