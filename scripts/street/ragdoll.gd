@@ -18,8 +18,14 @@ static func drop(rig: PedestrianRig, hit: DamageInfo, motion: Vector3) -> void:
 		var shin := _body(rig,rig.knees[i],Vector3.DOWN*0.24,Vector3(0.17,0.5,0.21),5,motion)
 		_joint(pelvis,thigh,0.98)
 		_hinge(thigh,shin,-2.35,0.04)
-	chest.apply_impulse(hit.direction.normalized()*15,(hit.position-chest.global_position).limit_length(0.35))
-	pelvis.apply_central_impulse(Vector3.DOWN*5)
+		thigh.angular_velocity = thigh.global_basis.x * (1.8+i*0.5)
+		shin.angular_velocity = -shin.global_basis.x * 2.8
+	# Перенос веса и подгибание коленей вместо отбрасывания за грудь.
+	var side := -1.0 if rig.to_local(hit.position).x < 0 else 1.0
+	var lean := rig.global_basis * Vector3(side*0.31,0,-0.48)
+	chest.angular_velocity = rig.global_basis * Vector3(-0.85,0,-side*0.65)
+	chest.linear_velocity += lean + hit.direction.normalized()*0.18
+	pelvis.linear_velocity += Vector3.DOWN*1.1 - lean*0.35
 
 static func _body(rig: Node3D, bone: Node3D, offset: Vector3, size: Vector3, mass: float, motion: Vector3) -> RigidBody3D:
 	var body := RigidBody3D.new()

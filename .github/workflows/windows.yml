@@ -36,6 +36,10 @@ jobs:
           godot --headless --export-release "Windows Desktop" "$RUNNER_TEMP/out/NHM.exe" 2>&1 | tee "$RUNNER_TEMP/export.log"
           if grep -E 'ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/export.log"; then exit 1; fi
           test -s "$RUNNER_TEMP/out/NHM.pck"
+          npm install --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit resedit@3.1.1
+          cp tools/icon.mjs "$RUNNER_TEMP/"
+          node "$RUNNER_TEMP/icon.mjs" "$RUNNER_TEMP/out/NHM.exe"
+          cp audio/LICENSE.txt "$RUNNER_TEMP/out/VOICE-LICENSE.txt"
           file "$RUNNER_TEMP/out/NHM.exe" | grep 'x86-64'
       - uses: actions/upload-artifact@v4
         with:

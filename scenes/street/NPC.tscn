@@ -20,7 +20,8 @@ shape = SubResource("capsule")
 [node name="Health" type="Node" parent="."]
 script = ExtResource("2")
 incapacitation_health = 0.0
-bleed_per_damage = 0.0
+bleed_per_damage = 0.1
+clotting_rate = 0.03
 
 [node name="Pedestrian" type="Node3D" parent="."]
 script = ExtResource("3")
