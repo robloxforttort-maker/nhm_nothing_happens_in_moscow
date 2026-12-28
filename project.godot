@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="NHM"
-config/version="1.0.1"
+config/version="1.1.0"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.4")
 
@@ -72,3 +72,9 @@ window/stretch/aspect="expand"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 anti_aliasing/quality/msaa_3d=1
+
+[autoload]
+
+GameManager="*res://scripts/services/game_manager.gd"
+SoundManager="*res://scripts/services/sound_manager.gd"
+WeaponManager="*res://scripts/services/weapon_manager.gd"

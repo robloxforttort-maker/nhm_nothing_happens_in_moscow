@@ -25,6 +25,11 @@ func _ready() -> void:
 		for z: int in range(-250,251,100):
 			block(x,z)
 	Market.new(self).build()
+	for road: int in [-100,0,100]:
+		for z: int in [19,80]:
+			var barrier := Vector3(road+4,0,z)
+			box(barrier+Vector3.UP*0.8,Vector3(1.5,1.6,2.7),Color("808893"),true)
+			box(barrier+Vector3.UP*1.63,Vector3(1.58,0.1,2.78),SNOW)
 	for index: int in 8:
 		var light := OmniLight3D.new()
 		light.omni_range = 14

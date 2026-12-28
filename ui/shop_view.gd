@@ -32,6 +32,8 @@ func build(game: Node, store: Shops.Store, close: Callable) -> void:
 		var line := Widgets.row(card,"Пистолет   /   отдельный слот")
 		availability["pistol"] = Widgets.label(line,"",15,Widgets.MUTED)
 		Widgets.button(line,"Купить %d ₽" % Shops.PISTOL_PRICE,_buy_pistol,true)
+		var ammo := Widgets.row(card,"Запас   /   12 патронов")
+		Widgets.button(ammo,"Купить 60 ₽",_buy_reserve)
 	message = Widgets.label(card,"E или Esc   •   Закончить разговор",16)
 	_refresh()
 
@@ -41,6 +43,16 @@ func _trade(id: String, buy: bool) -> void:
 
 func _buy_pistol() -> void:
 	message.text = shops.purchase_pistol(player,wallet)
+	_refresh()
+
+func _buy_reserve() -> void:
+	if not player.weapon:
+		message.text = "Сначала экипируйте пистолет"
+	elif not wallet.spend(60):
+		message.text = "Недостаточно денег"
+	else:
+		player.weapon.reserve += 12
+		message.text = "В запасе %d патронов" % player.weapon.reserve
 	_refresh()
 
 func _refresh() -> void:

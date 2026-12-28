@@ -2,6 +2,7 @@ class_name DamageInfo
 extends RefCounted
 ## One hit. Any damage source (bullet, melee, explosion) can create it.
 
+var source: Node3D
 var amount: float
 var position: Vector3
 var direction: Vector3

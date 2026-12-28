@@ -14,3 +14,6 @@ grep -q 'FOUNDATION PASSED' "$XDG_DATA_HOME/out.log"
 export XDG_DATA_HOME="$(mktemp -d)"
 check --fixed-fps 60 -s tests/patch.gd
 grep -q 'PATCH PASSED' "$XDG_DATA_HOME/out.log"
+export XDG_DATA_HOME="$(mktemp -d)"
+check --fixed-fps 60 -s tests/street.gd
+grep -q 'STREET PASSED' "$XDG_DATA_HOME/out.log"

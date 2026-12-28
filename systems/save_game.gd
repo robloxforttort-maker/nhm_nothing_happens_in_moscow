@@ -14,6 +14,8 @@ static func write(player: Walker, clock: WorldClock, weather: WeatherManager, ba
 	data.set_value("world","rubles",wallet.balance)
 	data.set_value("world","stock",shops.stock)
 	data.set_value("world","ammo",player.weapon.ammo if player.weapon else -1)
+	data.set_value("world","reserve",player.weapon.reserve if player.weapon else 0)
+	data.set_value("world","hp",player.health.health)
 	var result := data.save(PATH + ".tmp")
 	if result != OK:
 		return result
@@ -24,6 +26,8 @@ static func read() -> Dictionary:
 	if data.load(PATH) != OK:
 		return {}
 	var result := {"hours_left":clampf(data.get_value("world","hours_left",2.0),0.01,2.0)}
+	result["hp"] = clampf(data.get_value("world","hp",100.0),0.01,100.0)
+	result["reserve"] = maxi(0,data.get_value("world","reserve",48))
 	result["stock"] = data.get_value("world","stock",{})
 	result["ammo"] = data.get_value("world","ammo",-1)
 	if not result.stock is Dictionary or not result.ammo is int:

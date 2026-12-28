@@ -2,7 +2,7 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD }
 
 var district := District.new()
 var player := Walker.new()
@@ -10,13 +10,16 @@ var clock := WorldClock.new()
 var weather := WeatherManager.new()
 var wallet := Wallet.new()
 var shops := Shops.new()
-var hint: Label
+const CROWD := preload("res://scenes/street/StreetSpawner.tscn")
+const DISPLAY := preload("res://ui/HUD.tscn")
+@onready var session: SessionEvents = get_node("/root/GameManager")
+var crowd: CrowdManager
 var bag := Inventory.new()
 var prefs := Preferences.new()
 var ui := CanvasLayer.new()
 var screen := Screen.HOME
 var page: Control
-var hud: Label
+var hud: CombatHUD
 var playing := false
 var history := PackedStringArray()
 var autosave := 0.0
@@ -27,6 +30,7 @@ func _ready() -> void:
 	add_child(weather)
 	add_child(district)
 	add_child(player)
+	session.player_died.connect(_death,CONNECT_DEFERRED)
 	add_child(ui)
 	wallet.changed.connect(func(v: int) -> void: record("Баланс • %d ₽" % v))
 	bag.changed.connect(func() -> void: record("Инвентарь обновлён"))
@@ -72,12 +76,31 @@ func _show(next: Screen, control: Control) -> void:
 	ui.add_child(page)
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	player.active = next == Screen.PLAY
+	session.in_play = player.active
+	if crowd:
+		crowd.process_mode = Node.PROCESS_MODE_INHERIT if player.active else Node.PROCESS_MODE_DISABLED
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if player.active else Input.MOUSE_MODE_VISIBLE
+
+func _clear_crowd() -> void:
+	if crowd:
+		remove_child(crowd)
+		crowd.queue_free()
+		crowd = null
+
+func _death() -> void:
+	if player.health.health>0 or not playing:
+		return
+	# Не перезаписываем последнее сохранение после гибели.
+	playing = false
+	hud = DISPLAY.instantiate() as CombatHUD
+	_show(Screen.DEAD,hud)
+	hud.show_death(home,start)
 
 func home() -> void:
 	if playing and not save():
 		return
 	playing = false
+	_clear_crowd()
 	player.restore_weapon(-1)
 	district.wire.visible = false
 	clock.hour = 16.28
@@ -98,7 +121,7 @@ func start(resume: bool) -> void:
 		return
 	player.position = data.get("position",Vector3(7.2,0.1,48))
 	player.velocity = Vector3.ZERO
-	var angles: Vector2 = data.get("rotation",Vector2(-0.86,0.06))
+	var angles: Vector2 = data.get("rotation",Vector2(-0.43,0.035))
 	player.rotation.y = angles.x
 	player.camera.rotation.x = angles.y
 	clock.hour = data.get("hour",16.12)
@@ -110,23 +133,21 @@ func start(resume: bool) -> void:
 	wallet.restore(data.get("rubles",1250))
 	shops.restore(data.get("stock",{}))
 	player.restore_weapon(data.get("ammo",-1))
+	if player.weapon:
+		player.weapon.reserve = data.get("reserve",48)
+	player.health.health = data.get("hp",player.health.max_health)
+	player.health.state = HealthComponent.State.ALIVE
+	_clear_crowd()
+	crowd = CROWD.instantiate() as CrowdManager
+	add_child(crowd)
 	playing = true
 	autosave = 0
 	record("Продолжение" if resume else "Новая игра")
 	play()
 
 func play() -> void:
-	_show(Screen.PLAY,Control.new())
-	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud = Widgets.label(page,"",17)
-	hud.position = Vector2(24,22)
-	hud.add_theme_stylebox_override("normal",Widgets.style(Color("091523d9")))
-	hint = Widgets.label(page,"",15)
-	if player.weapon:
-		var reticle := Widgets.label(page,"+",18)
-		reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	hint.position = Vector2(24,650)
-	hint.add_theme_stylebox_override("normal",Widgets.style(Color("091523aa")))
+	hud = DISPLAY.instantiate() as CombatHUD
+	_show(Screen.PLAY,hud)
 
 func pause() -> void:
 	_show(Screen.PAUSE,Control.new())
@@ -142,6 +163,8 @@ func settings() -> void:
 	view.build(pause if playing else home,apply)
 
 func save() -> bool:
+	if player.health.health<=0:
+		return false
 	var success := SaveGame.write(player,clock,weather,bag,wallet,shops) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
@@ -150,6 +173,9 @@ func save() -> bool:
 
 func exit_game() -> void:
 	if not playing or save():
+		session.in_play = false
+		player.active = false
+		await get_node("/root/SoundManager").drain()
 		get_tree().quit()
 
 func _notification(what: int) -> void:
@@ -212,13 +238,11 @@ func _process(delta: float) -> void:
 	weather.flakes.visible = not (eye.x > 12 and eye.x < 24 and eye.z > 35 and eye.z < 65)
 	district.update(eye,clock.night)
 	if screen == Screen.PLAY:
-		hud.text = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
+		hud.status = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
 		var store := Shops.nearby(player.position)
-		hint.text = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
+		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if store != Shops.Store.NONE:
-			hint.text = "E   Поговорить    /    " + Shops.TITLES[store]
-		if player.weapon:
-			hud.text += "     •     Пистолет   %d / %d" % [player.weapon.ammo,player.weapon.data.magazine_size]
+			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store]
 		autosave += delta
 		if autosave >= 60:
 			autosave = 0
