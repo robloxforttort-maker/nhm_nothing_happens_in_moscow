@@ -142,7 +142,7 @@ func think(dt: float) -> void:
 		swing.tween_property(actor.rig.hands[1],"rotation:x",.65,.12)
 		swing.tween_callback(baton.queue_free)
 		player.collapse.begin(player,false)
-	elif view and (actor.position.distance_to(player.position)<1.5 or (game.ride.seated and distance<2.8)) and not drawn and cooldown<=0:
+	elif view and (actor.position.distance_to(player.position)<1.5 or (game.ride.seated and game.ride.car.linear_velocity.length()<.7 and distance<2.8)) and not drawn and cooldown<=0:
 		state = State.ARREST
 		station.arrest()
 	else:

@@ -232,6 +232,7 @@ func deploy(unit: RoadCar, traffic_stop := false) -> void:
 			agent.actor.queue_free()
 			continue
 		officers.append(agent)
+		preload("res://scripts/vehicle/boarding.gd").leave(agent.actor,unit.art,1 if i else -1)
 
 func inspect(officer: PatrolOfficer, dt: float) -> void:
 	if pending.is_empty():

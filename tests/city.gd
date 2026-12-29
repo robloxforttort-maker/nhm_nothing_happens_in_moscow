@@ -162,7 +162,7 @@ func checkpoint() -> void:
 	var plate := unit.plate
 	game.player.position = unit.car.position+Vector3.RIGHT*1.7
 	game.traffic.take(unit)
-	await frames(25)
+	await frames(60)
 	check(game.ride.seated and game.ride.plate==plate,"take parked car")
 	check(gai.request("Превышение скорости",game.player.position,true),"DPS stop")
 	for i: int in 1050:
