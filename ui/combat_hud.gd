@@ -32,7 +32,7 @@ func _ready() -> void:
 	session.player_damaged.connect(_hurt)
 	session.hit_confirmed.connect(_confirm)
 
-func show_death(home: Callable, start: Callable) -> void:
+func show_death(home: Callable, start: Callable, register: Callable) -> void:
 	set_process(false)
 	set_physics_process(false)
 	$Damage.visible = false
@@ -40,7 +40,7 @@ func show_death(home: Callable, start: Callable) -> void:
 	Widgets.label(menu,"Снежный район    /    Москва",17,Widgets.MUTED)
 	if not SaveGame.read().is_empty():
 		Widgets.button(menu,"Загрузить сохранение",start.bind(true),true)
-	Widgets.button(menu,"Новая игра",start.bind(false))
+	Widgets.button(menu,"Новая игра",register)
 	Widgets.button(menu,"В главное меню",home)
 
 func _shot() -> void:

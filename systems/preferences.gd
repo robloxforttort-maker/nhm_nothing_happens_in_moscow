@@ -23,7 +23,7 @@ func _init() -> void:
 
 		# Foundation saves could bind the new shop or reload shortcut.
 		for i: int in keys.size():
-			if keys[i] in [KEY_E,KEY_R,KEY_C,KEY_Q]:
+			if keys[i] in [KEY_E,KEY_R,KEY_C,KEY_Q,KEY_P]:
 				for replacement: int in DEFAULT_KEYS:
 					if replacement not in keys:
 						keys[i] = replacement

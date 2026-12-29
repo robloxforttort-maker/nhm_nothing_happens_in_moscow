@@ -2,7 +2,7 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, REGISTER, DOCUMENT }
 
 var district := District.new()
 var shift := ShopShift.new()
@@ -17,6 +17,7 @@ const CROWD := preload("res://scenes/street/StreetSpawner.tscn")
 const DISPLAY := preload("res://ui/HUD.tscn")
 @onready var session: SessionEvents = get_node("/root/GameManager")
 var crowd: CrowdManager
+var citizen := Citizen.new()
 var bag := Inventory.new()
 var prefs := Preferences.new()
 var ui := CanvasLayer.new()
@@ -126,7 +127,7 @@ func _death_menu() -> void:
 	player.camera.make_current()
 	hud = DISPLAY.instantiate() as CombatHUD
 	_show(Screen.DEAD,hud)
-	hud.show_death(home,start)
+	hud.show_death(home,start,register)
 
 func home() -> void:
 	if playing and not save():
@@ -147,11 +148,22 @@ func home() -> void:
 	_show(Screen.HOME,menu)
 	menu.build(self)
 
-func start(resume: bool) -> void:
+func register() -> void:
+	var form := PassportView.new()
+	_show(Screen.REGISTER,form)
+	form.registration(self)
+
+func passport() -> void:
+	var form := PassportView.new()
+	_show(Screen.DOCUMENT,form)
+	form.display(citizen,play)
+
+func start(resume: bool, identity: Dictionary = {}) -> void:
 	var data := SaveGame.read() if resume else {}
 	if resume and data.is_empty():
 		record("Ошибка чтения сохранения")
 		return
+	citizen.restore(data.get("citizen",{}) if resume else {"passport":identity})
 	ride.clear()
 	player.position = data.get("position",Vector3(7.2,0.1,48))
 	player.velocity = Vector3.ZERO
@@ -205,7 +217,7 @@ func settings() -> void:
 func save() -> bool:
 	if player.health.health<=0:
 		return false
-	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth,ride.snapshot()) == OK
+	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth,ride.snapshot(),citizen.snapshot()) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
 		Widgets.label(page,"Ошибка записи сохранения",18,Widgets.ORANGE).position = Vector2(24,90)
@@ -230,7 +242,8 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		match screen:
 			Screen.PLAY: pause()
-			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP: play()
+			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP, Screen.DOCUMENT: play()
+			Screen.REGISTER: home()
 			Screen.SETTINGS:
 				if playing:
 					pause()
@@ -243,6 +256,9 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode==KEY_P and screen in [Screen.PLAY,Screen.DOCUMENT]:
+		if screen==Screen.PLAY: passport()
+		else: play()
 	elif event.physical_keycode == KEY_Q and screen==Screen.PLAY and ride.seated:
 		var message := ride.toggle_window()
 		if not message.is_empty(): record(message)
@@ -266,7 +282,7 @@ func _input(event: InputEvent) -> void:
 		elif screen == Screen.PLAY:
 			var view := BagView.new()
 			_show(Screen.BAG,view)
-			view.build(bag,play)
+			view.build(bag,play,passport,citizen.document)
 	else:
 		return
 	get_viewport().set_input_as_handled()

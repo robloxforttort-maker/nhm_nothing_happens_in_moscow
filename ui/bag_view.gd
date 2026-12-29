@@ -6,10 +6,11 @@ var grid: GridContainer
 var info: Label
 var selected := -1
 
-func build(bag: Inventory, close: Callable) -> void:
+func build(bag: Inventory, close: Callable, passport: Callable, document: Item) -> void:
 	inventory = bag
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var list := Widgets.panel(self,"Инвентарь",680,close)
+	Widgets.button(list,document.title+"   •   "+document.description+"     [P]",passport)
 	Widgets.label(list,"Выберите предмет, затем ячейку для переноса или объединения.",16,Widgets.MUTED)
 	grid = GridContainer.new()
 	grid.columns = 5
