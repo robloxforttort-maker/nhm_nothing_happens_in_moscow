@@ -109,6 +109,7 @@ func _update_distance() -> void:
 		var actor := child as StreetActor
 		if actor == null or actor.rig.fallen:
 			continue
+		actor.road_signals = signals
 		var distance := actor.global_position.distance_to(session.player.global_position)
 		if actor.rig.detailed.visible or distance >= 130:
 			continue

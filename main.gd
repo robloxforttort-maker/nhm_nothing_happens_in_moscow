@@ -2,7 +2,7 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, REGISTER, PORTAL, DOCUMENT }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, CUSTODY, REGISTER, PORTAL, DOCUMENT }
 
 var district := District.new()
 var shift := ShopShift.new()
@@ -16,6 +16,7 @@ var shops := Shops.new()
 const CROWD := preload("res://scenes/street/StreetSpawner.tscn")
 const DISPLAY := preload("res://ui/HUD.tscn")
 @onready var session: SessionEvents = get_node("/root/GameManager")
+var militia: Militia
 var traffic: StreetTraffic
 var crowd: CrowdManager
 var citizen := Citizen.new()
@@ -111,6 +112,9 @@ func _show(next: Screen, control: Control) -> void:
 	ride.set_playing(session.in_play)
 
 func _clear_crowd() -> void:
+	if militia:
+		militia.free()
+		militia = null
 	if traffic:
 		traffic.free()
 		traffic = null
@@ -206,6 +210,9 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 	traffic = StreetTraffic.new()
 	add_child(traffic)
 	traffic.build(self,data.get("traffic",[]))
+	militia = Militia.new()
+	add_child(militia)
+	militia.build(self)
 	playing = true
 	autosave = 0
 	record("Продолжение" if resume else "Новая игра")
@@ -214,6 +221,12 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 func play() -> void:
 	hud = DISPLAY.instantiate() as CombatHUD
 	_show(Screen.PLAY,hud)
+
+func custody(fine: int) -> void:
+	_show(Screen.CUSTODY,Control.new())
+	var panel := Widgets.panel(page,"Задержание   •   ОВД",550,play)
+	Widgets.label(panel,"Штраф %d ₽   •   Оружие изъято"%fine)
+	Widgets.button(panel,"Выйти из отдела",play,true)
 
 func pause() -> void:
 	_show(Screen.PAUSE,Control.new())
@@ -271,6 +284,8 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode==KEY_H and screen==Screen.PLAY:
+		militia.surrender()
 	elif event.physical_keycode==KEY_G and screen in [Screen.PLAY,Screen.PORTAL]:
 		if screen==Screen.PLAY: portal()
 		else: play()

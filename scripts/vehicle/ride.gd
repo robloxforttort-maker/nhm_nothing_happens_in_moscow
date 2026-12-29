@@ -43,6 +43,7 @@ func spawn(player: Walker, snow: SnowManager, data: Dictionary) -> void:
 	car.snow = snow
 	car.freeze = true
 	add_child(car)
+	car.add_to_group("player_car")
 	var location: Variant = data.get("position",START)
 	if not location is Vector3 or not location.is_finite() or absf(location.x)>250 or absf(location.z)>250 or absf(location.y)>4:
 		location = START

@@ -88,7 +88,7 @@ func tick(dt: float, game: Node, signals: RoadSignals) -> void:
 	var on := not parked and damage.state<VehicleDamage.Stage.BURNING and car.motor_health>0
 	if on and range_m<40 and not audio.engine.playing: audio.running(true)
 	if (not on or range_m>=40) and audio.engine.playing: audio.running(false)
-	if driver: driver.visible = range_m<24 and damage.state<VehicleDamage.Stage.BURNING
+	if driver: driver.visible = not (patrol and parked) and range_m<24 and damage.state<VehicleDamage.Stage.BURNING
 	if damage.state>=VehicleDamage.Stage.BURNING: return
 	delay += dt
 	if range_m>64 and delay<.18: return
