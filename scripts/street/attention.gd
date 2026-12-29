@@ -21,6 +21,8 @@ func update(player: Walker,dt: float) -> void:
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
 	var zone := hit.get("collider") as Hitbox
 	var person := zone.health.get_parent() as StreetActor if zone else null
+	if person and person.armed and not gun.aiming:
+		person = null
 	if person!=target:
 		target = person
 		held = 0

@@ -79,6 +79,7 @@ func run() -> void:
 		print("pending ",dept.pending)
 	await cases()
 	await checkpoint()
+	await peaceful_start()
 	await shooting()
 	await legacy_and_impact()
 	game.start(false)
@@ -206,3 +207,13 @@ func legacy_and_impact() -> void:
 	check(game.page is FallView,"traffic collision triggers fall")
 	await frames(98)
 	check(game.screen==game.Screen.DEAD and game.page is CombatHUD,"traffic death menu")
+
+func peaceful_start() -> void:
+	game.start(false)
+	var guard: StreetActor
+	for actor: StreetActor in get_nodes_in_group("street"):
+		if actor.armed and actor.position.distance_to(Vector3(8,0,19))<1: guard = actor
+	var inspector: StreetActor = game.militia.officers[0].actor
+	game.player.position = Vector3(8,.08,29)
+	await frames(210)
+	check(guard.weapon.ammo==12 and inspector.weapon.ammo==12 and game.player.health.health==100,"peaceful approach to GAI and nearby guard")
