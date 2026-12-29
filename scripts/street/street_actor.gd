@@ -331,7 +331,7 @@ func _physics_process(delta: float) -> void:
 	var goal := route[waypoint]
 	var speed := 1.1 + (serial%4)*0.13
 	mode = Mode.PATROL
-	if armed and distance < 35:
+	if armed and _alert > 0 and distance < 35:
 		_think -= delta
 		var aim := actor.global_position + Vector3.UP*actor.capsule.height*0.65
 		if actor.vehicle_target:
@@ -339,23 +339,20 @@ func _physics_process(delta: float) -> void:
 		if _think <= 0:
 			_think = 0.14
 			_visible_target = has_sight(aim)
-		if distance < 17 and _visible_target and _alert < 5:
-			_alert = 5.0
-		if _alert > 0:
-			_wait = 0
-			goal = actor.global_position
-			mode = Mode.CHASE
-			speed = 2.9
-			if _cooldown > 0.65 and _alert > 5 and shelter != Vector3.ZERO:
-				mode = Mode.COVER
-				goal = _behind_cover(actor.global_position)
-			elif distance < 13 and _visible_target:
-				mode = Mode.FIRE
-				speed = 0
-				if _cooldown <= 0 and has_sight(aim):
-					var from := global_position + Vector3.UP*1.44
-					weapon.try_fire(from,from.direction_to(aim),ignore)
-					_cooldown = 1.28
+		_wait = 0
+		goal = actor.global_position
+		mode = Mode.CHASE
+		speed = 2.9
+		if _cooldown > 0.65 and _alert > 5 and shelter != Vector3.ZERO:
+			mode = Mode.COVER
+			goal = _behind_cover(actor.global_position)
+		elif distance < 13 and _visible_target:
+			mode = Mode.FIRE
+			speed = 0
+			if _cooldown <= 0 and has_sight(aim):
+				var from := global_position + Vector3.UP*1.44
+				weapon.try_fire(from,from.direction_to(aim),ignore)
+				_cooldown = 1.28
 	if mode == Mode.PATROL and (position.distance_to(goal)<0.36 or _stuck>1.0):
 		waypoint = (waypoint+1)%route.size()
 		_wait = 0.9 + serial%3

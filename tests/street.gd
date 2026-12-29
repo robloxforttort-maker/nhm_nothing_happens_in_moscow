@@ -93,8 +93,10 @@ func run() -> void:
 	check(not guard.has_sight(player.position+Vector3.UP),"concrete occludes line of sight")
 	guard.position = Vector3(0,0,16)
 	player.position = Vector3(0,0,31)
+	guard.threatened(player.position)
+	guard._cooldown = .45
 	await frames(18)
-	check(guard.mode==StreetActor.Mode.CHASE and guard.position.z>16,"pursuit after detection")
+	check(guard.mode==StreetActor.Mode.CHASE and guard.position.z>16,"pursuit after threat")
 	player.position = Vector3(0,0,21)
 	await frames(30)
 	check(guard.weapon.ammo<12 and player.health.health<100 and game.hud.damage>0,"armed shot and player vignette")
