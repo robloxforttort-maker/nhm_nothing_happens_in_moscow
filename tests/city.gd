@@ -40,6 +40,7 @@ func run() -> void:
 	var signals: RoadSignals = game.district.signals
 	signals.phase = 3
 	signals.tick(0,13,Vector3.ZERO)
+	check(signals.bulbs[2].get_shader_parameter("lit") and signals.bulbs[3].get_shader_parameter("lit"),"opposing green and red signal lenses")
 	check(signals.aspect(0)==2 and signals.aspect(1)==0 and signals.wait_here(Vector3(6,0,10),Vector3.LEFT),"pedestrian red")
 	check(signals.crossed_red(Vector3(-12.1,0,2),Vector3(-11.9,0,2),Vector3.RIGHT),"cross on red")
 	check(not signals.crossed_red(Vector3(-12.5,0,2),Vector3(-12.2,0,2),Vector3.RIGHT),"stop before line")
@@ -47,6 +48,7 @@ func run() -> void:
 	check(signals.aspect(0)==1 and signals.aspect(1)==1,"yellow at night")
 	signals.tick(.6,23,Vector3.ZERO)
 	check(signals.aspect(1)==-1,"yellow flashes")
+	check(not signals.bulbs[1].get_shader_parameter("lit") and not signals.bulbs[4].get_shader_parameter("lit"),"night lenses go dark between flashes")
 	check(traffic.cars.size()==14 and traffic.cars[13].parked,"traffic pool")
 	var p := traffic.cars[0].car.position
 	await frames(80)

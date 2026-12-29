@@ -3,7 +3,8 @@ extends Node3D
 
 var phase := 0.0
 var flashing := false
-var bulbs: Array[StandardMaterial3D] = []
+const Model := preload("res://scripts/city/signal_model.gd")
+var bulbs: Array[ShaderMaterial] = []
 var sound := AudioStreamPlayer3D.new()
 var last_second := -1
 
@@ -31,49 +32,49 @@ func wait_here(p: Vector3, heading: Vector3) -> bool:
 	var along := diff.dot(heading)
 	return d<13 and along>5.35 and along<6.4 and aspect(axis(heading))!=2
 
+func _place(mesh: Mesh, at: Vector3, basis: Basis) -> void:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.transform = Transform3D(basis,at)
+	part.visibility_range_end = 95
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(part)
+
 func build(city: District) -> void:
 	add_child(sound)
 	sound.max_distance = 21
 	sound.volume_db = -16
+	var head := Model.new().bake(true)
+	var stand := Model.new().bake(false)
+	var pedestrian := Model.plate(load("res://scenes/roads/crossing.svg"),.76)
+	var speed := Model.plate(load("res://scenes/roads/limit.svg"),.75)
+	var restriction := Model.plate(load("res://scenes/roads/no_stopping.svg"),.75)
+	var lenses: Array[QuadMesh] = []
 	for lane: int in 2:
-		for color: Color in [Color("fa3623"),Color("ffae28"),Color("55e595")]:
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = color*.15
-			mat.emission = color
+		for color: Color in [Color("fa2813"),Color("ffab08"),Color("13ef90")]:
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://scenes/roads/lens.gdshader")
+			mat.set_shader_parameter("tint",color)
 			bulbs.append(mat)
+			var face := QuadMesh.new()
+			face.size = Vector2(.289,.289)
+			face.material = mat
+			lenses.append(face)
 	for x: int in range(-200,201,100):
 		for z: int in range(-200,201,100):
 			for d: Vector3 in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
 				var right := d.cross(Vector3.UP)
 				var base := Vector3(x,0,z)-d*10
-				var pole := base+right*5.85
-				city.box(pole+Vector3.UP*1.62,Vector3(.09,3.24,.09),Color("495154"))
-				city.box(pole+Vector3.UP*3,Vector3(.47,1.22,.47),Color("22282a"))
-				city.box(base-d*2+right*2.7+Vector3.UP*.039,right.abs()*5.2+d.abs()*.3+Vector3.UP*.01,Color("ddd9c9"))
+				var pole := base+right*6.5
+				var basis := Basis(right,Vector3.UP,-d)
+				_place(head,pole,basis)
+				_place(pedestrian,pole+basis*Vector3(-.6,2.12,.098),basis)
 				for i: int in 3:
-					var bulb := MeshInstance3D.new()
-					var lens := CylinderMesh.new()
-					lens.top_radius = .148
-					lens.bottom_radius = .148
-					lens.height = .04
-					lens.radial_segments = 12
-					bulb.mesh = lens
-					bulb.material_override = bulbs[axis(d)*3+i]
-					bulb.position = pole-d*.25+Vector3.UP*(3.38-i*.38)
-					bulb.rotation = Vector3(PI/2,atan2(d.x,d.z),0)
-					bulb.visibility_range_end = 78
-					bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					add_child(bulb)
-				var sign := Label3D.new()
-				sign.position = pole+Vector3.UP*1.91-d*.14
-				sign.rotation.y = atan2(-d.x,-d.z)
-				sign.text = " 60 "
-				sign.font_size = 47
-				sign.outline_size = 14
-				sign.outline_modulate = Color("a11b15")
-				sign.pixel_size = .006
-				sign.visibility_range_end = 40
-				add_child(sign)
+					_place(lenses[axis(d)*3+i],pole+basis*Vector3(0,3.65-.39*i,.432),basis)
+				var approach := pole-d*22
+				_place(stand,approach,basis)
+				_place(speed if axis(d)==0 else restriction,approach+basis*Vector3(0,2.14,.121),basis)
+				city.box(base-d*2+right*2.7+Vector3.UP*.039,right.abs()*5.2+d.abs()*.3+Vector3.UP*.01,Color("ddd9c9"))
 				for j: int in range(-4,5):
 					city.box(base+right*j+Vector3.UP*.037,right.abs()*.47+d.abs()*2.65+Vector3.UP*.006,Color("dedbca"))
 
@@ -81,7 +82,7 @@ func tick(dt: float, hour: float, player: Vector3) -> void:
 	flashing = hour>=23 or hour<6
 	phase = fmod(phase+dt,28)
 	for i: int in bulbs.size():
-		bulbs[i].emission_enabled = aspect(i/3)==i%3
+		bulbs[i].set_shader_parameter("lit",aspect(i/3)==i%3)
 	if int(phase)!=last_second:
 		last_second = int(phase)
 		var offset := player-crossing(player)
