@@ -209,6 +209,9 @@ func inspect(officer: PatrolOfficer, dt: float) -> void:
 		responding = false
 
 func confirm(detail: Dictionary) -> void:
+	if level==0 and not history.is_empty() and description.get("serial","")!=detail.serial and not detail.face:
+		victims.clear()
+		history.clear()
 	if not detail.victim.is_empty() and not victims.has(detail.victim): victims.append(detail.victim)
 	level = maxi(level,3 if victims.size()>=4 else (2 if victims.size()>=2 else 1))
 	last_seen = detail.place
@@ -217,6 +220,7 @@ func confirm(detail: Dictionary) -> void:
 	history.resize(mini(20,history.size()))
 	update_file()
 	game.citizen.notice("ОВД • "+files.summary)
+	if game.addresses: game.addresses.refresh()
 	game.record(LEVELS[level]+"   /   ГосПортал [G]")
 
 func update_file() -> void:
@@ -260,6 +264,7 @@ func close_case(reason: String) -> void:
 	level = 0
 	history.push_front(reason)
 	update_file()
+	if game.addresses: game.addresses.refresh()
 	game.citizen.notice("Дело закрыто • "+reason)
 	for officer: PatrolOfficer in officers:
 		officer.seen = false

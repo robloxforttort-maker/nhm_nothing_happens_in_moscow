@@ -2,7 +2,7 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, CHECK, CUSTODY, REGISTER, PORTAL, DOCUMENT }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, FLAT, CONTACT, CHECK, CUSTODY, REGISTER, PORTAL, DOCUMENT }
 
 var district := District.new()
 var shift := ShopShift.new()
@@ -16,6 +16,7 @@ var shops := Shops.new()
 const CROWD := preload("res://scenes/street/StreetSpawner.tscn")
 const DISPLAY := preload("res://ui/HUD.tscn")
 @onready var session: SessionEvents = get_node("/root/GameManager")
+var addresses: Addresses
 var militia: Militia
 var traffic: StreetTraffic
 var crowd: CrowdManager
@@ -112,6 +113,10 @@ func _show(next: Screen, control: Control) -> void:
 	ride.set_playing(session.in_play)
 
 func _clear_crowd() -> void:
+	if addresses:
+		if addresses.inside: player.camera.make_current()
+		addresses.free()
+		addresses = null
 	if militia:
 		militia.free()
 		militia = null
@@ -213,6 +218,9 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 	militia = Militia.new()
 	add_child(militia)
 	militia.build(self)
+	addresses = Addresses.new()
+	add_child(addresses)
+	addresses.build(self)
 	playing = true
 	autosave = 0
 	record("Продолжение" if resume else "Новая игра")
@@ -270,6 +278,8 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		match screen:
 			Screen.PLAY: pause()
+			Screen.FLAT: addresses.leave()
+			Screen.CONTACT: play()
 			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP, Screen.PORTAL, Screen.DOCUMENT: play()
 			Screen.REGISTER: home()
 			Screen.SETTINGS:
@@ -302,6 +312,9 @@ func _input(event: InputEvent) -> void:
 			play()
 		else:
 			var store := Shops.nearby(player.position)
+			if addresses.nearby():
+				addresses.use()
+				return
 			if ride.seated or (store==Shops.Store.NONE and ride.near_door()):
 				var warning := ride.interact()
 				if not warning.is_empty(): record(warning)
@@ -350,6 +363,8 @@ func _process(delta: float) -> void:
 			hud.hint = ride.dashboard()
 		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
+		elif addresses.nearby():
+			hud.hint = "E   "+addresses.nearby()
 		elif ride.near_door():
 			hud.hint = "Седан уничтожен" if ride.damage.state>=VehicleDamage.Stage.BURNING else "E   Сесть в седан"
 		elif traffic.near():

@@ -178,7 +178,7 @@ func _explode() -> void:
 		if audio is MotorAudio:
 			audio.running(false)
 			audio.effect("blast",0)
-	for group: String in ["street","staff","officers"]:
+	for group: String in ["street","staff","officers","contacts"]:
 		for person: StreetActor in get_tree().get_nodes_in_group(group):
 			if person.visible:
 				_blast(person.health,person.rig.hips.global_position)

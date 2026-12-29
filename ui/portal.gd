@@ -80,6 +80,7 @@ func _file() -> void:
 	var gun: Weapon = game.player.weapon
 	var equipment := "нет" if not gun else "пистолет • %d / %d"%[gun.ammo,gun.reserve]
 	_text("ЛИЧНОЕ ДЕЛО\n\n%s\n\nСредства    %d ₽\nОружие    %s\n\n%s"%[person.identity(),game.wallet.balance,equipment,person.record.get("summary","Правонарушений не зарегистрировано")])
+	if person.record.has("archive"): body.text += "\n\nАРХИВ\n"+str(person.record.archive)
 
 func _mail() -> void:
 	game.citizen.unread = 0
