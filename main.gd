@@ -2,7 +2,7 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, REGISTER, DOCUMENT }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, REGISTER, PORTAL, DOCUMENT }
 
 var district := District.new()
 var shift := ShopShift.new()
@@ -153,6 +153,11 @@ func register() -> void:
 	_show(Screen.REGISTER,form)
 	form.registration(self)
 
+func portal() -> void:
+	var window := GosPortal.new()
+	_show(Screen.PORTAL,window)
+	window.build(self)
+
 func passport() -> void:
 	var form := PassportView.new()
 	_show(Screen.DOCUMENT,form)
@@ -205,6 +210,7 @@ func pause() -> void:
 	_show(Screen.PAUSE,Control.new())
 	var menu := Widgets.panel(page,"Пауза",430,play)
 	Widgets.button(menu,"Вернуться",play,true)
+	Widgets.button(menu,citizen.badge(),portal)
 	Widgets.button(menu,"Настройки",settings)
 	Widgets.button(menu,"Сохранить и выйти в меню",home)
 	Widgets.button(menu,"Выход из игры",exit_game)
@@ -242,7 +248,7 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		match screen:
 			Screen.PLAY: pause()
-			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP, Screen.DOCUMENT: play()
+			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP, Screen.PORTAL, Screen.DOCUMENT: play()
 			Screen.REGISTER: home()
 			Screen.SETTINGS:
 				if playing:
@@ -256,6 +262,9 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode==KEY_G and screen in [Screen.PLAY,Screen.PORTAL]:
+		if screen==Screen.PLAY: portal()
+		else: play()
 	elif event.physical_keycode==KEY_P and screen in [Screen.PLAY,Screen.DOCUMENT]:
 		if screen==Screen.PLAY: passport()
 		else: play()
@@ -308,6 +317,7 @@ func _process(delta: float) -> void:
 	district.update(eye,clock.night)
 	if screen == Screen.PLAY:
 		hud.status = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
+		hud.status += "    /    "+citizen.badge()
 		var store := Shops.nearby(player.position)
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if ride.seated:
