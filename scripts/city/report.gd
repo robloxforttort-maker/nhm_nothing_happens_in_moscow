@@ -91,4 +91,3 @@ func update(dt: float) -> bool:
 func stop() -> void:
 	running = false
 	if is_instance_valid(caller): caller.assignment = Callable()
-
