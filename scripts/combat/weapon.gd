@@ -94,12 +94,23 @@ func _cast_bullet(origin: Vector3, direction: Vector3, exclude: Array[RID]) -> v
 	var query := PhysicsRayQueryParameters3D.create(
 			origin, origin + direction * data.max_range, HIT_MASK, exclude)
 	query.collide_with_areas = true
-	var result: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-	if result.is_empty():
-		return
-	var hitbox := result["collider"] as Hitbox
-	if hitbox:
-		var point: Vector3 = result["position"]
-		var hit := DamageInfo.new(data.damage,point,direction)
+	# Окна пропускают луч дальше. Не меняем общий список исключений оружия.
+	var skipped := exclude.duplicate()
+	for hop: int in 10:
+		query.exclude = skipped
+		var result := get_world_3d().direct_space_state.intersect_ray(query)
+		if result.is_empty():
+			return
+		var target: Object = result.collider
+		if target is SedanChassis:
+			# Вместо габаритной коробки луч встретит точную поверхность детали.
+			skipped.append(result.rid)
+			continue
+		var hit := DamageInfo.new(data.damage,result.position,direction)
 		hit.source = wielder
-		hitbox.take_hit(hit)
+		if target is VehicleZone and target.take_hit(hit,result.normal):
+			skipped.append(result.rid)
+			continue
+		if target is Hitbox:
+			target.take_hit(hit)
+		return

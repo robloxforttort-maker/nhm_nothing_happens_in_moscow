@@ -3,7 +3,7 @@ extends Node
 ## Пространственные голоса и один раз синтезированные звуки оружия и попаданий.
 
 const RATE := 22050
-const LENGTHS := {"fresh":0.39,"packed":0.3,"ice":0.24,"asphalt":0.2,"shot":1.16, "reload":0.75, "body":0.14, "head":0.22, "armor":0.28}
+const LENGTHS := {"fresh":0.39,"packed":0.3,"ice":0.24,"asphalt":0.2,"shot":1.16, "reload":0.75, "body":0.14, "head":0.22, "armor":0.28, "glass":0.48}
 var samples: Dictionary[String,PackedVector2Array] = {}
 var breathing := PackedVector2Array()
 var rng := RandomNumberGenerator.new()
@@ -54,6 +54,12 @@ func _render(key: String) -> PackedVector2Array:
 				value = (rumble + 0.6*sin(760*t))*exp(-30*t)
 			"head":
 				value = (noise*0.43+sin(11500*t)*0.33)*exp(-27*t)
+			"glass":
+				value = noise*.85*exp(-54*t)
+				for i_chip: int in 8:
+					var age := t-.005*i_chip*i_chip
+					if age>=0:
+						value += (.19*sin(TAU*(2137+437*i_chip)*age)+.11*noise)*exp(-31*age)
 			"armor":
 				value = noise*0.6*exp(-70*t)+(sin(8700*t)+sin(12730*t))*0.23*exp(-16*t)
 		frames.append(Vector2.ONE * tanh(value))

@@ -7,6 +7,7 @@ enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD }
 var district := District.new()
 var shift := ShopShift.new()
 var player := Walker.new()
+var ride := Ride.new()
 var clock := WorldClock.new()
 var snow := SnowManager.new()
 var weather := WeatherManager.new()
@@ -34,6 +35,7 @@ func _ready() -> void:
 	add_child(snow)
 	add_child(shift)
 	add_child(player)
+	add_child(ride)
 	session.player_died.connect(_death,CONNECT_DEFERRED)
 	add_child(ui)
 	wallet.changed.connect(func(v: int) -> void: record("Баланс • %d ₽" % v))
@@ -103,6 +105,7 @@ func _show(next: Screen, control: Control) -> void:
 	if crowd:
 		crowd.process_mode = Node.PROCESS_MODE_INHERIT if player.active else Node.PROCESS_MODE_DISABLED
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if player.active else Input.MOUSE_MODE_VISIBLE
+	ride.set_playing(session.in_play)
 
 func _clear_crowd() -> void:
 	if crowd:
@@ -123,6 +126,7 @@ func home() -> void:
 	if playing and not save():
 		return
 	playing = false
+	ride.clear()
 	_clear_crowd()
 	player.restore_weapon(-1)
 	district.wire.visible = false
@@ -142,6 +146,7 @@ func start(resume: bool) -> void:
 	if resume and data.is_empty():
 		record("Ошибка чтения сохранения")
 		return
+	ride.clear()
 	player.position = data.get("position",Vector3(7.2,0.1,48))
 	player.velocity = Vector3.ZERO
 	var angles: Vector2 = data.get("rotation",Vector2(-0.43,0.035))
@@ -168,6 +173,7 @@ func start(resume: bool) -> void:
 	crowd.paths = district.paths
 	crowd.budget.configure(prefs.values.density)
 	add_child(crowd)
+	ride.spawn(player,snow,data.get("vehicle",{}))
 	playing = true
 	autosave = 0
 	record("Продолжение" if resume else "Новая игра")
@@ -193,7 +199,7 @@ func settings() -> void:
 func save() -> bool:
 	if player.health.health<=0:
 		return false
-	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth) == OK
+	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth,ride.snapshot()) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
 		Widgets.label(page,"Ошибка записи сохранения",18,Widgets.ORANGE).position = Vector2(24,90)
@@ -231,16 +237,24 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode == KEY_Q and screen==Screen.PLAY and ride.seated:
+		var message := ride.toggle_window()
+		if not message.is_empty(): record(message)
+	elif event.physical_keycode == KEY_C and screen==Screen.PLAY and ride.seated:
+		ride.switch_view()
 	elif event.physical_keycode == KEY_E and screen in [Screen.PLAY, Screen.SHOP]:
 		if screen == Screen.SHOP:
 			play()
 		else:
 			var store := Shops.nearby(player.position)
-			if shift.available(store,clock.hour):
+			if ride.seated or (store==Shops.Store.NONE and ride.near_door()):
+				var warning := ride.interact()
+				if not warning.is_empty(): record(warning)
+			elif shift.available(store,clock.hour):
 				var shop := ShopView.new()
 				_show(Screen.SHOP,shop)
 				shop.build(self,store,play)
-	elif event.is_action_pressed("bag"):
+	elif event.is_action_pressed("bag") and not ride.seated:
 		if screen == Screen.BAG:
 			play()
 		elif screen == Screen.PLAY:
@@ -261,7 +275,7 @@ func _process(delta: float) -> void:
 				record("Погода • " + WeatherManager.NAMES[weather.mode])
 	else:
 		clock.advance(0)
-	var eye := player.camera.global_position
+	var eye := ride.camera.global_position if ride.seated and not ride.leaning else player.camera.global_position
 	weather.update(delta if playing else 0.0,clock,eye)
 	if screen in [Screen.PLAY,Screen.DEBUG]:
 		snow.advance(delta*clock.speed/WorldClock.SECONDS_PER_HOUR,weather.current.y)
@@ -274,8 +288,14 @@ func _process(delta: float) -> void:
 		hud.status = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
 		var store := Shops.nearby(player.position)
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
-		if store != Shops.Store.NONE:
+		if ride.seated:
+			hud.hint = ride.dashboard()
+		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
+		elif ride.near_door():
+			hud.hint = "Седан уничтожен" if ride.damage.state>=VehicleDamage.Stage.BURNING else "E   Сесть в седан"
+		elif ride.car.position.distance_to(player.position)<5:
+			hud.hint = "Седан рядом   •   Подойдите к боковой двери"
 		autosave += delta
 		if autosave >= 60:
 			autosave = 0

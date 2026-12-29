@@ -11,6 +11,7 @@ var pose := GunPose.new()
 var running := false
 var health := HealthComponent.new()
 var target := Hitbox.new()
+var vehicle_target: Node3D
 var hurt_shape := CollisionShape3D.new()
 var active := false:
 	set(value):

@@ -36,6 +36,24 @@ func build(game: Node, close: Callable) -> void:
 	check.toggled.connect(func(on: bool) -> void: game.district.wire.visible = on)
 	actions.add_child(check)
 	Widgets.button(actions,"Перезагрузить район",game.reload_district)
+	Widgets.button(actions,"Вызвать седан",func() -> void:
+		if game.ride.relocate():
+			game.record("Седан рядом • "+game.ride.plate+" 77")
+		else:
+			game.record("Выйдите из машины и найдите свободное место")
+	)
+	var vehicle := Widgets.row(card)
+	Widgets.button(vehicle,"Починить седан",func() -> void:
+		game.ride.repair()
+	)
+	var zones := CheckButton.new()
+	zones.text = "Зоны попаданий"
+	zones.button_pressed = game.ride.debug_zones
+	zones.toggled.connect(func(on: bool) -> void:
+		game.ride.debug_zones = on
+		game.ride.damage.show_zones(on)
+	)
+	vehicle.add_child(zones)
 	var gear := Widgets.row(card)
 	Widgets.button(gear,"Выдать пистолет",func() -> void:
 		if player.weapon:
@@ -54,7 +72,7 @@ func build(game: Node, close: Callable) -> void:
 	Widgets.label(card,"ЖУРНАЛ СИСТЕМ",15,Widgets.MUTED)
 	output = TextEdit.new()
 	output.editable = false
-	output.custom_minimum_size.y = 85
+	output.custom_minimum_size.y = 58
 	card.add_child(output)
 	output.text = "\n".join(game.history)
 	output.scroll_vertical = output.get_line_count()
@@ -87,7 +105,7 @@ func _process(delta: float) -> void:
 		WeatherManager.NAMES[root_game.weather.mode],player.position.x,player.position.y,player.position.z]
 	var winter: SnowManager = root_game.snow
 	var weather: WeatherManager = root_game.weather
-	stats.text += "\nСнег %d%%   /   среднее %.1f см   /   +%.1f см в час   /   частиц ≈%d   /   %s   /   %d мкс" % [
-		100*weather.current.y,(winter.mean_factor*winter.depth+winter.mean_bank)*100,winter.rate*100,
+	stats.text += "\nМашин %d   /   Снег %d%%   /   среднее %.1f см   /   +%.1f см в час   /   частиц ≈%d   /   %s   /   %d мкс" % [
+		get_tree().get_nodes_in_group("sedan_damage").size(),100*weather.current.y,(winter.mean_factor*winter.depth+winter.mean_bank)*100,winter.rate*100,
 		int(weather.flakes.amount*weather.flakes.amount_ratio) if weather.flakes.visible else 0,
 		["Низкое","Среднее","Высокое"][weather.quality],winter.cost_us]

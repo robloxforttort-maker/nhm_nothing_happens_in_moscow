@@ -325,6 +325,8 @@ func _physics_process(delta: float) -> void:
 	if armed and distance < 35:
 		_think -= delta
 		var aim := actor.global_position + Vector3.UP*actor.capsule.height*0.65
+		if actor.vehicle_target:
+			aim = actor.vehicle_target.global_position+Vector3.UP*.16
 		if _think <= 0:
 			_think = 0.14
 			_visible_target = has_sight(aim)
