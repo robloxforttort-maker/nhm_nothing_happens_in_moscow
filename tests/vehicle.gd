@@ -97,10 +97,17 @@ func run() -> void:
 	press(KEY_E)
 	await frames(10)
 	check(not person.rig.fallen,"stationary car")
+	var obstruction := person.move_and_collide(Vector3.BACK*1.5,true)
+	check(obstruction!=null and obstruction.get_collider()==ride.car,"pedestrian blocked by stationary sedan")
 	Input.action_press("move_forward")
 	await frames(68)
 	Input.action_release("move_forward")
 	check(person.rig.fallen and person.health.health<100 and person.health.health>70,"single collision and fall")
+	var solid := 0
+	for body: Node in person.rig.get_children():
+		if body is RigidBody3D and (body.collision_mask & ride.car.collision_layer)!=0 and not ride.car in body.get_collision_exceptions():
+			solid += 1
+	check(solid==11,"ragdoll keeps contact with sedan")
 	var heard := false
 	for voice: AudioStreamPlayer3D in root.get_node("SoundManager").get_children():
 		if voice.stream is AudioStreamOggVorbis:

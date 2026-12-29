@@ -37,6 +37,5 @@ func check(car: SedanChassis, dt: float) -> void:
 		person.health.apply_damage(HealthComponent.Part.TORSO,hit)
 		for part: Node in person.rig.get_children():
 			if part is RigidBody3D:
-				part.add_collision_exception_with(car)
 				part.linear_velocity += velocity.limit_length(8)*.66
 		car.impact.emit(speed)

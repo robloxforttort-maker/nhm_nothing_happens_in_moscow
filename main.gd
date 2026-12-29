@@ -42,7 +42,7 @@ func _ready() -> void:
 	bag.changed.connect(func() -> void: record("Инвентарь обновлён"))
 	apply(prefs)
 	home()
-	print("NHM 1.3.1 READY")
+	print("NHM 1.3.2 READY")
 
 func record(message: String) -> void:
 	var entry := Time.get_time_string_from_system() + "   " + message

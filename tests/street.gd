@@ -38,6 +38,16 @@ func run() -> void:
 			sleeping += 1
 	check(actors.size()>=120 and guards==6,"120+ street actors with six guards")
 	check(sleeping>0 and crowd.far_models.visible_instance_count>0,"sleep and distant geometry")
+	var triangles := 0
+	var pieces := 0
+	for part: Node in civilian.rig.find_children("*","MeshInstance3D",true,false):
+		var mesh: Mesh = part.mesh
+		triangles += mesh.surface_get_array_index_len(0)/3
+		if mesh is ArrayMesh and part.material_override is ShaderMaterial:
+			pieces += 1
+	print("Resident triangles ",triangles,", far ",crowd.far_models.mesh.surface_get_array_index_len(0)/3)
+	check(pieces>=14 and triangles>5000 and triangles<35000,"modular winter outfit and face")
+	check(crowd.far_models.mesh is ArrayMesh and crowd.far_models.mesh.surface_get_array_index_len(0)<900,"lightweight silhouette")
 	check(game.page is CombatHUD and game.page.player==player,"HUD automatically tracks player")
 	check(audio.samples.size()==10 and audio.samples["glass"]!=audio.samples["armor"] and audio.VOICES.size()==6 and audio.VOICES[0].get_length()>0 and audio.samples["body"]!=audio.samples["head"] and audio.samples["armor"]!=audio.samples["body"],"distinct generated sound buffers")
 	var initial := civilian.position

@@ -46,7 +46,6 @@ func _ready() -> void:
 	add_to_group("staff" if employee else "street")
 	rig.build(armed,serial)
 	Occupation.dress(rig,job)
-	RigBatch.merge(rig.hips)
 	if route.is_empty():
 		route = PackedVector3Array([position,position+Vector3.FORWARD*5])
 	ignore.append(get_rid())
