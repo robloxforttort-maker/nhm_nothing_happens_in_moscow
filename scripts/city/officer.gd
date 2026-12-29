@@ -1,6 +1,8 @@
 class_name PatrolOfficer
 extends RefCounted
 
+enum State { PATROL, INVESTIGATE, SEARCH, APPROACH, COVER, FLANK, ARREST, COMBAT, AID }
+var state := State.PATROL
 var actor: StreetActor
 var unit: RoadCar
 var station: Node
@@ -83,12 +85,15 @@ func think(dt: float) -> void:
 		if visible_time<=0: seen = false
 	actor.weapon.visible = drawn and seen
 	if checking and (not seen or not drawn):
+		state = State.INVESTIGATE
 		station.inspect(self,dt)
 		return
-	if gai and not seen and station.post_duty(self,dt): return
 	if not seen:
-		var goal := last+Vector3(cos(floor(search/4)+side)*7,0,sin(floor(search/4)+side)*7)
-		WitnessReport.walk(actor,goal,1.56 if actor.position.distance_to(goal)>1 else 0.,dt)
+		state = State.PATROL
+		if gai and station.post_duty(self,dt): return
+		state = State.SEARCH
+		var goal := search_point()
+		WitnessReport.walk(actor,goal,1.76 if actor.position.distance_to(goal)>1 else 0.,dt)
 		return
 	if not warning:
 		game.record("Милиция! Стойте!   H — сдаться")
@@ -97,22 +102,50 @@ func think(dt: float) -> void:
 		warning = true
 		cooldown = 1.65
 	if view and drawn and distance<24:
-		var shelter := unit.car.position+unit.car.basis.z*side*2.55 if is_instance_valid(unit) else last
-		var blocked := _bystander(eye,target)
-		if blocked or (actor.weapon.reloading and actor.position.distance_to(shelter)<9):
-			var move := shelter if not blocked else actor.position+actor.basis.x*side*2.
-			WitnessReport.walk(actor,move,2.4,dt)
+		var shelter := unit.car.position+unit.car.basis.z*side*2.42
+		var predicted := target+player.velocity.limit_length(7)*(distance/RULES.flight_speed)
+		var blocked := _bystander(eye,target) or _bystander(eye,predicted)
+		var cycle := fmod(search+actor.serial%3,6.)
+		if actor.weapon.reloading or actor.weapon.ammo==0 or (cycle<1.4 and not immediate):
+			state = State.COVER
+			if actor.weapon.ammo==0: actor.weapon.reload()
+			WitnessReport.walk(actor,shelter,2.8,dt)
 			return
+		if blocked or (side>0 and cycle<3.5 and not immediate):
+			state = State.FLANK
+			var offset := (target-actor.position).normalized().cross(Vector3.UP)*side
+			WitnessReport.walk(actor,last+offset*5.-actor.basis.z*1.5,2.7,dt)
+			return
+		state = State.COMBAT
 		actor.velocity = Vector3.ZERO
 		actor.rotation.y = atan2(eye.x-target.x,eye.z-target.z)
 		actor.rig.animate(dt,0,true)
 		if cooldown<=0 and attack<=0:
-			actor.weapon.try_fire(eye,eye.direction_to(target),actor.ignore)
+			actor.weapon.try_fire(eye,eye.direction_to(predicted),actor.ignore)
+			immediate = false
 			cooldown = randf_range(.85,1.48)
 	elif view and distance<2.3 and not drawn and cooldown<=0:
+		state = State.ARREST
 		station.arrest()
 	else:
-		WitnessReport.walk(actor,last,3.22,dt)
+		state = State.APPROACH
+		var offset := actor.basis.x*side*clampf((distance-2)*.32,0,3)
+		WitnessReport.walk(actor,last+offset,3.22,dt)
+
+func search_point() -> Vector3:
+	if search<4: return last
+	var stage := (int(search/5)+actor.serial)%4
+	var point := last+Vector3(side*10,0,8 if stage==1 else -8)
+	if stage==0 and station.game.addresses.door.distance_to(last)<35:
+		point = station.game.addresses.door
+	elif stage==2:
+		for car: RoadCar in station.game.traffic.cars:
+			if car.parked and car.car.position.distance_to(last)<35:
+				point = car.car.position+Vector3.RIGHT*side*2
+				break
+	elif stage==3: point = last+Vector3(side*23,0,14)
+	var cell := actor.steering.paths.nearest(point)
+	return Vector3(cell.x,.08,cell.y)
 
 func _bystander(origin: Vector3, target: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(origin,target,4,actor.ignore)

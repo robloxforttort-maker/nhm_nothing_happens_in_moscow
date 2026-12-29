@@ -13,6 +13,11 @@ var files: Dictionary
 var pending: Array
 var level := 0
 var spotted := false
+const RULES := preload("res://resources/response.tres")
+var radio_delay := 0.
+var radio_point := Vector3.INF
+var ping := 0.
+var patrol_refresh := 0.
 var responding := false
 var retry := 0.
 var shirt := 0
@@ -60,6 +65,9 @@ func shot() -> void:
 	for officer: PatrolOfficer in officers:
 		if officer.active() and officer.sight(game.player.position+Vector3.UP):
 			officer.immediate = true
+		elif officer.active() and officer.actor.position.distance_to(game.player.position)<24:
+			officer.last = game.player.position
+			officer.search = 0
 	if last_crime!=Engine.get_physics_frames():
 		crime(game.player.position,"Стрельба","")
 
@@ -104,6 +112,7 @@ func _physics_process(dt: float) -> void:
 	if not game.session.in_play: return
 	spotted = false
 	gai.tick(dt)
+	_communications(dt)
 	for report: WitnessReport in reports.duplicate():
 		if report.update(dt):
 			pending.append(report.details)
@@ -142,7 +151,7 @@ func available(place: Vector3) -> PatrolOfficer:
 	return null
 
 func dispatch(place: Vector3, inspect_scene: bool) -> bool:
-	if teams.size()>=4: return false
+	if teams.size()>=mini(4,RULES.car_limit-gai.units.size()): return false
 	var cross := RoadSignals.crossing(place)
 	var axis := Vector3.FORWARD if absf(place.x-cross.x)<absf(place.z-cross.z) else Vector3.RIGHT
 	for distance: float in [49.,68.,93.,122.]:
@@ -243,8 +252,37 @@ func observe(at: Vector3) -> void:
 	spotted = true
 	last_seen = at
 	files.last = at
-	for officer: PatrolOfficer in officers:
-		if officer.active() and not officer.checking: officer.last = at
+	if not radio_point.is_finite():
+		radio_point = at
+		radio_delay = randf_range(RULES.radio_min,RULES.radio_max)
+
+func _communications(dt: float) -> void:
+	radio_delay -= dt
+	ping -= dt
+	patrol_refresh -= dt
+	if level and ping<=0:
+		ping = RULES.tracker_interval
+		if not files.get("removed",[]).has(game.ride.plate):
+			observe(game.ride.car.position)
+	if radio_point.is_finite() and radio_delay<=0:
+		for officer: PatrolOfficer in officers:
+			if officer.active() and not officer.seen and not officer.checking:
+				if officer.last.distance_to(radio_point)>3: officer.search = 0
+				officer.last = radio_point
+		radio_point = Vector3.INF
+	var patrol := gai.mobile
+	if level and not gai.pursuit and not patrol.parked and patrol_refresh<=0:
+		patrol_refresh = 4
+		var cross := RoadSignals.crossing(last_seen)
+		var center := cross+Vector3(50 if cross.x<200 else -50,0,50 if cross.z<200 else -50)
+		var loop := StreetTraffic.circuit(center,true)
+		if patrol.car.position.distance_to(last_seen)>65:
+			loop = TrafficPolice.chase_route(patrol.car.position,last_seen)
+		var best := 0
+		for i: int in loop.size():
+			if patrol.car.position.distance_to(loop[i])<patrol.car.position.distance_to(loop[best]): best = i
+		patrol.route = loop
+		patrol.index = best if loop.size()>3 else 0
 
 func matches(officer: PatrolOfficer, distance: float) -> bool:
 	if not level: return false
@@ -269,6 +307,7 @@ func arrest() -> void:
 
 func close_case(reason: String) -> void:
 	gai.finish()
+	radio_point = Vector3.INF
 	level = 0
 	history.push_front(reason)
 	update_file()

@@ -360,7 +360,7 @@ func _process(delta: float) -> void:
 		var store := Shops.nearby(player.position)
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if ride.seated:
-			hud.hint = ride.dashboard()
+			hud.hint = "E   "+addresses.nearby() if addresses.nearby() else ride.dashboard()
 		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
 		elif addresses.nearby():
