@@ -72,6 +72,13 @@ func try_fire(origin: Vector3, direction: Vector3, exclude: Array[RID] = []) -> 
 	if ammo <= 0:
 		reload()
 		return false
+	if wielder is StreetActor and wielder.job==Occupation.Role.MILITIA:
+		var player: Walker = wielder.session.player
+		if not player.weapon or not player.visible: return false
+		var ray := PhysicsRayQueryParameters3D.create(origin,origin+direction*origin.distance_to(player.position),4,exclude)
+		ray.collide_with_areas = true
+		var first := get_world_3d().direct_space_state.intersect_ray(ray)
+		if first and first.collider is Hitbox and first.collider.health!=player.health: return false
 	ammo -= 1
 	_cooldown = data.fire_interval
 	for i: int in data.pellets:
@@ -112,5 +119,7 @@ func _cast_bullet(origin: Vector3, direction: Vector3, exclude: Array[RID]) -> v
 			skipped.append(result.rid)
 			continue
 		if target is Hitbox:
+			if wielder is StreetActor and wielder.job==Occupation.Role.MILITIA and target.health!=wielder.session.player.health:
+				return
 			target.take_hit(hit)
 		return

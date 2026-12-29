@@ -183,7 +183,7 @@ func shooting() -> void:
 	check(officer._bystander(civilian.position+Vector3(0,1.22,2),civilian.position+Vector3(0,1.22,-2)),"officer detects obstructed shot")
 	check(not officer.sight(Vector3(1,1,170)),"no distant tracking")
 	cop.weapon._cast_bullet(civilian.position+Vector3(0,1.22,2),Vector3.FORWARD,cop.ignore)
-	check(civilian.rig.fallen and game.militia.reports.is_empty(),"officer ray can hit bystander without accusing player")
+	check(not civilian.rig.fallen and game.militia.reports.is_empty(),"officer ray protects bystander")
 	game.player.equip_pistol()
 	var pistol: Weapon = game.player.weapon
 	pistol._cast_bullet(cop.position+Vector3(0,1.22,1),Vector3.FORWARD,[game.player.get_rid(),game.player.target.get_rid()])

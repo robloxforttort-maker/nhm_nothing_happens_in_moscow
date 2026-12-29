@@ -7,7 +7,10 @@ var station: Node
 var gai := false
 var warning := false
 var seen := false
+const RULES := preload("res://resources/response.tres")
 var attack := 0.
+var challenged := false
+var immediate := false
 var cooldown := 0.
 var search := 0.
 var last := Vector3.ZERO
@@ -55,12 +58,22 @@ func think(dt: float) -> void:
 	var distance := actor.position.distance_to(target)
 	var eye := actor.position+Vector3.UP*1.44
 	var view := sight(target)
-	var aimed := player.weapon and player.visible and player.weapon.aiming and -player.camera.global_basis.z.dot(player.camera.global_position.direction_to(eye))>.965
-	cooldown -= dt
-	attack = maxf(0,attack-dt)
+	var drawn := player.weapon != null and player.visible
+	cooldown = maxf(0,cooldown-dt)
 	search += dt
-	if view and aimed: attack = 9
-	if view and (attack>0 or station.matches(self,distance) or (warning and seen)):
+	if not drawn:
+		challenged = false
+		immediate = false
+		attack = 0.
+	elif view and not challenged:
+		game.record("Бросай оружие!   H — сдаться")
+		station.shout("Бросай оружие!")
+		challenged = true
+		warning = true
+		attack = RULES.warning
+	if immediate: attack = 0
+	else: attack = maxf(0,attack-dt)
+	if view and (drawn or station.matches(self,distance) or (warning and seen)):
 		seen = true
 		visible_time = 3
 		last = player.position
@@ -68,8 +81,8 @@ func think(dt: float) -> void:
 	else:
 		visible_time -= dt
 		if visible_time<=0: seen = false
-	actor.weapon.visible = attack>0 or station.level>=3
-	if checking and (not seen or attack<=0):
+	actor.weapon.visible = drawn and seen
+	if checking and (not seen or not drawn):
 		station.inspect(self,dt)
 		return
 	if gai and not seen and station.post_duty(self,dt): return
@@ -83,7 +96,7 @@ func think(dt: float) -> void:
 		unit.audio.effect("radio")
 		warning = true
 		cooldown = 1.65
-	if view and attack>0 and distance<24:
+	if view and drawn and distance<24:
 		var shelter := unit.car.position+unit.car.basis.z*side*2.55 if is_instance_valid(unit) else last
 		var blocked := _bystander(eye,target)
 		if blocked or (actor.weapon.reloading and actor.position.distance_to(shelter)<9):
@@ -93,10 +106,10 @@ func think(dt: float) -> void:
 		actor.velocity = Vector3.ZERO
 		actor.rotation.y = atan2(eye.x-target.x,eye.z-target.z)
 		actor.rig.animate(dt,0,true)
-		if cooldown<=0:
+		if cooldown<=0 and attack<=0:
 			actor.weapon.try_fire(eye,eye.direction_to(target),actor.ignore)
 			cooldown = randf_range(.85,1.48)
-	elif view and distance<2.3 and attack<=0 and cooldown<=0:
+	elif view and distance<2.3 and not drawn and cooldown<=0:
 		station.arrest()
 	else:
 		WitnessReport.walk(actor,last,3.22,dt)

@@ -59,7 +59,7 @@ func shout(words: String) -> void:
 func shot() -> void:
 	for officer: PatrolOfficer in officers:
 		if officer.active() and officer.sight(game.player.position+Vector3.UP):
-			officer.attack = 12.
+			officer.immediate = true
 	if last_crime!=Engine.get_physics_frames():
 		crime(game.player.position,"Стрельба","")
 
@@ -277,6 +277,8 @@ func close_case(reason: String) -> void:
 	for officer: PatrolOfficer in officers:
 		officer.seen = false
 		officer.attack = 0
+		officer.immediate = false
+		officer.challenged = false
 		officer.warning = false
 
 func post_duty(officer: PatrolOfficer,dt: float) -> bool:

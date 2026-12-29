@@ -1,0 +1,27 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://resources/response.gd" id="1"]
+[resource]
+script = ExtResource("1")
+warning = 2.0
+radio_min = 1.0
+radio_max = 2.0
+tracker_interval = 15.0
+pistol_hits = 4
+helmet_hits = 1
+regional = 2
+federal = 4
+capacity = 5
+replacement = 60.0
+officer_limit = 28
+car_limit = 6
+baton_range = 1.5
+fall_time = 4.0
+immunity = 3.0
+panic = 0.7
+freeze_chance = 0.15
+punch_weights = PackedFloat32Array(0.25,0.25,0.25,0.25)
+caller_limit = 2
+interveners = 2
+wheel_scale = 0.3
+combo = 3
+flight_speed = 130.0
