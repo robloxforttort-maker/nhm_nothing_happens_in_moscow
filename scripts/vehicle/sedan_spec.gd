@@ -16,3 +16,6 @@ extends Resource
 @export var spring := 24000.0
 @export var damper := 3900.0
 @export var ride_height := 0.425
+@export var ignition_delay := 1.0
+@export var burn_seconds := 7.0
+@export var blast_radius := 8.0

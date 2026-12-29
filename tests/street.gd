@@ -39,7 +39,7 @@ func run() -> void:
 	check(actors.size()>=120 and guards==6,"120+ street actors with six guards")
 	check(sleeping>0 and crowd.far_models.visible_instance_count>0,"sleep and distant geometry")
 	check(game.page is CombatHUD and game.page.player==player,"HUD automatically tracks player")
-	check(audio.samples.size()==9 and audio.VOICES.size()==6 and audio.VOICES[0].get_length()>0 and audio.samples["body"]!=audio.samples["head"] and audio.samples["armor"]!=audio.samples["body"],"distinct generated sound buffers")
+	check(audio.samples.size()==10 and audio.samples["glass"]!=audio.samples["armor"] and audio.VOICES.size()==6 and audio.VOICES[0].get_length()>0 and audio.samples["body"]!=audio.samples["head"] and audio.samples["armor"]!=audio.samples["body"],"distinct generated sound buffers")
 	var initial := civilian.position
 	await frames(18)
 	check(civilian.position.distance_to(initial)>0.1 and civilian.rig.legs[0].rotation.x!=0,"walking and animation")

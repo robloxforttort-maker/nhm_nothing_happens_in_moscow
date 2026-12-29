@@ -1,5 +1,5 @@
 extends SceneTree
-## Этап 1. Запускать на чистом профиле через tests/check.sh.
+## Этапы 1 и 2. Запускать на чистом профиле через tests/check.sh.
 var failures := 0
 
 func _initialize() -> void:
@@ -106,6 +106,7 @@ func run() -> void:
 		if voice.stream is AudioStreamOggVorbis:
 			heard = true
 	check(heard,"voice on contact")
+	await damage_checks(game)
 	game.pause()
 	await frames(155)
 	await root.get_node("SoundManager").drain()
@@ -157,3 +158,95 @@ func stop_distance(snow: SnowManager, x: float) -> float:
 	var distance := -49-car.position.z
 	car.free()
 	return distance
+
+func damage_checks(game: Node) -> void:
+	game.start(false)
+	game.crowd.process_mode = Node.PROCESS_MODE_DISABLED
+	var ride: Ride = game.ride
+	var player: Walker = game.player
+	player.position = Vector3(2.27,.04,48)
+	player.equip_pistol()
+	await frames(5)
+	var gun := player.weapon
+	var skip: Array[RID] = [player.get_rid(),player.target.get_rid()]
+	var damage := ride.damage
+	damage.show_zones(true)
+	check(damage.zones.back().debug_mesh.visible,"debug hit zones")
+	damage.show_zones(false)
+	var window := Vector3(1,1.13,47.66)
+	gun._cast_bullet(window,Vector3.RIGHT,skip)
+	gun._cast_bullet(window,Vector3.RIGHT,skip)
+	var holes: PackedVector3Array = damage.glazing.holes.SideGlassL
+	check(holes.size()==1 and absf(holes[0].z+.34)<.01 and absf(holes[0].y-1.13)<.02,"local hole, repeated shot")
+	gun._cast_bullet(window+Vector3.UP*.11,Vector3.RIGHT,skip)
+	gun._cast_bullet(window-Vector3.UP*.11,Vector3.RIGHT,skip)
+	var glass := damage.glazing.materials["SideGlassL"]
+	check(glass.get_shader_parameter("gone_front") and not glass.get_shader_parameter("gone_back"),"front pane shatters independently")
+	gun._cast_bullet(Vector3(1,.27,46.79),Vector3.RIGHT,skip)
+	check(ride.car.flat(0) and ride.car.flats==1,"individual tire")
+	gun._cast_bullet(Vector3(3.37,.695,44),Vector3.BACK,skip)
+	check(damage.panels.lamps==1,"lamp")
+	for i: int in 5:
+		gun._cast_bullet(Vector3(3.85,.72,44),Vector3.BACK,skip)
+	check(ride.car.motor_health==0 and damage.smoke.emitting,"engine disabled")
+	check(game.save(),"damage save")
+	game.start(true)
+	await frames(4)
+	check(ride.car.flat(0) and ride.damage.glazing.holes.SideGlassL.size()==3 and ride.car.motor_health==0,"damage load")
+	ride.repair()
+	await frames(3)
+	damage = ride.damage
+	check(ride.car.flats==0 and ride.car.motor_health==100 and damage.glazing.holes.SideGlassL.is_empty(),"repair")
+	var wall := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(7,3,.5)
+	collision.shape = box
+	wall.add_child(collision)
+	game.add_child(wall)
+	wall.position = Vector3(4,1,19)
+	var original: Mesh = ride.model.body.get_node("Hood").mesh
+	ride.spawn(player,game.snow,{"position":Vector3(3.85,.425,31),"seated":true,"velocity":Vector3.FORWARD*20})
+	await frames(50)
+	check(ride.damage.panels.dents.size()>0 and ride.model.body.get_node("Hood").mesh!=original,"crash deforms private mesh")
+	wall.free()
+	player.position = Vector3(2.27,.04,48)
+	ride.spawn(player,game.snow,{"position":Ride.START})
+	damage = ride.damage
+	check(ride.model.body.get_node("Hood").mesh==original,"undamaged replacement")
+	var neighbor := Ride.new()
+	game.add_child(neighbor)
+	neighbor.spawn(player,game.snow,{"position":Ride.START+Vector3.BACK*5})
+	press(KEY_E)
+	await frames(3)
+	press(KEY_Q)
+	gun = player.weapon
+	var ammo := gun.ammo
+	Input.action_press("fire")
+	await frames(3)
+	Input.action_release("fire")
+	check(ride.leaning and player.camera.current and player.camera.global_position.x<3 and gun.ammo<ammo,"fire from window")
+	press(KEY_Q)
+	await frames(3)
+	check(not ride.leaning and ride.camera.current and not damage.glazing.open,"return to seat")
+	var hp := player.health.health
+	gun._cast_bullet(Vector3(1,.65,47.9),Vector3.RIGHT,skip)
+	check(player.health.health==hp and damage.panels.marks.size()>0,"door protects driver")
+	gun._cast_bullet(Vector3(1,1.12,47.9),Vector3.RIGHT,skip)
+	check(player.health.health<hp and damage.glazing.holes.SideGlassL.size()==1,"window exposes driver")
+	var nearby := get_nodes_in_group("street")[1] as StreetActor
+	nearby.position = Vector3(3.85,0,44)
+	nearby.visible = true
+	nearby.set_physics_process(false)
+	var before := nearby.health.health
+	gun._cast_bullet(Vector3(6,.70,48.97),Vector3.LEFT,skip)
+	await frames(54)
+	check(damage.state==VehicleDamage.Stage.IGNITED and damage.flame.emitting,"ignition delay")
+	await frames(16)
+	check(damage.state==VehicleDamage.Stage.BURNING and player.health.health<=0 and ride.car.position.y>.6,"blast and driver")
+	check(neighbor.damage.state==VehicleDamage.Stage.IGNITED,"nearby car ignites")
+	check(nearby.health.health<before,"blast damages nearby NPC")
+	neighbor.free()
+	await frames(64)
+	damage.advance(7.1)
+	check(damage.state==VehicleDamage.Stage.WRECK and not damage.flame.emitting,"wreck")

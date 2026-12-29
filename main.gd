@@ -237,6 +237,9 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode == KEY_Q and screen==Screen.PLAY and ride.seated:
+		var message := ride.toggle_window()
+		if not message.is_empty(): record(message)
 	elif event.physical_keycode == KEY_C and screen==Screen.PLAY and ride.seated:
 		ride.switch_view()
 	elif event.physical_keycode == KEY_E and screen in [Screen.PLAY, Screen.SHOP]:
@@ -272,7 +275,7 @@ func _process(delta: float) -> void:
 				record("Погода • " + WeatherManager.NAMES[weather.mode])
 	else:
 		clock.advance(0)
-	var eye := ride.camera.global_position if ride.seated else player.camera.global_position
+	var eye := ride.camera.global_position if ride.seated and not ride.leaning else player.camera.global_position
 	weather.update(delta if playing else 0.0,clock,eye)
 	if screen in [Screen.PLAY,Screen.DEBUG]:
 		snow.advance(delta*clock.speed/WorldClock.SECONDS_PER_HOUR,weather.current.y)
@@ -290,7 +293,7 @@ func _process(delta: float) -> void:
 		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
 		elif ride.near_door():
-			hud.hint = "E   Сесть в седан"
+			hud.hint = "Седан уничтожен" if ride.damage.state>=VehicleDamage.Stage.BURNING else "E   Сесть в седан"
 		elif ride.car.position.distance_to(player.position)<5:
 			hud.hint = "Седан рядом   •   Подойдите к боковой двери"
 		autosave += delta

@@ -97,7 +97,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	var code: Key = event.physical_keycode
 	if code != KEY_ESCAPE:
-		if code in [KEY_F10,KEY_E,KEY_R,KEY_C,KEY_NONE] or (code in prefs.keys and code != prefs.keys[waiting]):
+		if code in [KEY_F10,KEY_E,KEY_R,KEY_C,KEY_Q,KEY_NONE] or (code in prefs.keys and code != prefs.keys[waiting]):
 			hint.text = "Эта клавиша занята. Выберите другую."
 			return
 		prefs.keys[waiting] = code

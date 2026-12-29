@@ -8,7 +8,7 @@ var tires := AudioStreamPlayer3D.new()
 var squeal := AudioStreamPlayer3D.new()
 
 func _ready() -> void:
-	for key: String in ["door","start","bump","engine","tires","brake"]:
+	for key: String in ["door","start","bump","blast","engine","tires","brake"]:
 		if not sounds.has(key):
 			sounds[key] = _sample(key)
 	for loop: AudioStreamPlayer3D in [engine,tires,squeal]:
@@ -38,7 +38,7 @@ func running(on: bool) -> void:
 func mix_drive(car: SedanChassis) -> void:
 	var pace := car.linear_velocity.length()
 	engine.pitch_scale = car.rpm/1800
-	engine.volume_db = -11+4*absf(car.throttle)
+	engine.volume_db = -11+4*absf(car.throttle) if car.motor_health>0 else -80
 	tires.volume_db = linear_to_db(minf(.31,pace*.009+car.skid*.04))
 	tires.pitch_scale = .62+pace*.026
 	squeal.volume_db = -15 if (car.braking and pace>3) or car.skid>3 else -70
@@ -62,6 +62,7 @@ static func _sample(key: String) -> AudioStreamWAV:
 			"tires": value = noise*(.65+.22*cos(a*17))
 			"brake": value = .23*sin(870*a+4*sin(a*13))+noise*.66
 			"door": value = (.57*sin(a*108)+noise)*exp(-26*t)+noise*exp(-80*absf(t-.14))
+			"blast": value = (.7*sin(a*(65-31*t))+noise*1.5)*exp(-4*t)
 			"bump": value = (.64*sin(a*(71-55*t))+noise)*exp(-10*t)
 			"start": value = (.36*sin(a*(49+46*t))+noise)*(.56+.41*sin(a*11))*(1-t)
 		data.encode_s16(i*2,int(clampf(value,-1,1)*30000))

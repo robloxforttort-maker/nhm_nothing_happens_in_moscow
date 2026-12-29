@@ -5,6 +5,7 @@ const MODEL := preload("res://scenes/vehicle/sedan.scn")
 var body := MODEL.instantiate() as Node3D
 var wheels: Array[Node3D] = []
 var spin := 0.0
+var sag := PackedFloat32Array([0,0,0,0])
 var far := false
 
 const STREET := preload("res://scenes/vehicle/street.webp")
@@ -81,15 +82,21 @@ func animate(car: SedanChassis, seated: bool, distance: float, dt: float) -> voi
 	var inside := seated and eye and eye.global_position.distance_to(car.global_position)<1.6
 	if inside!=_inside:
 		_inside = inside
-		panes.set_shader_parameter("inside",inside)
+		for id: String in VehicleZone.WINDOWS:
+			var glass := (body.get_node(id) as MeshInstance3D).material_override as ShaderMaterial
+			if glass:
+				glass.set_shader_parameter("inside",inside)
 	var speed := car.linear_velocity.dot(-car.global_basis.z)
 	body.get_node("Snow").visible = not seated
-	body.rotation = Vector3(car.pitch,0,car.roll)
+	for i: int in 4:
+		sag[i] = move_toward(sag[i],.095 if car.flat(i) else 0.,dt*.16)
+	body.position.y = -(sag[0]+sag[1]+sag[2]+sag[3])*.25
+	body.rotation = Vector3(car.pitch+(sag[2]+sag[3]-sag[0]-sag[1])*.206,0,car.roll+(sag[0]+sag[2]-sag[1]-sag[3])*.37)
 	body.get_node("Speed").rotation.z = 2.3-4.6*absf(speed)*3.6/160
 	body.get_node("RPM").rotation.z = 2.3-(4.6*car.rpm/8000 if seated else 0.0)
 	body.get_node("Wheel").rotation.z = car.steer*5.5
 	spin = fmod(spin-speed*dt/car.spec.radius,TAU)
 	for i: int in wheels.size():
 		var wheel := wheels[i]
-		wheel.basis = body.basis.inverse()*Basis(Vector3.UP,car.steer if i<2 else 0.0)*Basis(Vector3.RIGHT,spin)
-		wheel.position = body.basis.inverse()*(car.mounts[i]+Vector3.UP*car.spec.radius)
+		wheel.basis = body.basis.inverse()*Basis.from_scale(Vector3(1,1-sag[i]/car.spec.radius,1))*Basis(Vector3.UP,car.steer if i<2 else 0.0)*Basis(Vector3.RIGHT,spin)
+		wheel.position = body.basis.inverse()*(car.mounts[i]+Vector3.UP*(car.spec.radius-sag[i])-body.position)

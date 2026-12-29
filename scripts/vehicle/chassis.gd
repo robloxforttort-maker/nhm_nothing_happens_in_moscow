@@ -2,6 +2,25 @@ class_name SedanChassis
 extends RigidBody3D
 ## Четыре опоры. Продольная тяга только сзади, боковая сила приложена на каждой оси.
 signal impact(strength: float)
+signal crashed(point: Vector3, strength: float)
+var flats := 0
+var motor_health := 100.0
+var _last_velocity := Vector3.ZERO
+var _cooldown := 0.0
+
+func flat(index: int) -> bool:
+	return (flats & (1<<index))!=0
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	_cooldown = maxf(0,_cooldown-state.step)
+	for i: int in state.get_contact_count():
+		var normal := state.get_contact_local_normal(i)
+		var closing := -_last_velocity.dot(normal)
+		if _cooldown<=0 and closing>3 and absf(normal.y)<.65:
+			crashed.emit.call_deferred(state.get_contact_local_position(i),closing)
+			_cooldown = .32
+	_last_velocity = state.linear_velocity
+
 
 var spec: SedanSpec = preload("res://scenes/vehicle/standard.tres")
 var snow: SnowManager
@@ -83,7 +102,16 @@ func drive(dt: float, pedal: float, turn: float, hand: bool) -> void:
 	var pace := absf(speed)
 	_transmission(dt,speed,pedal)
 	steer = move_toward(steer,turn*.58/(1+pace*pace*.005),dt*1.57)
-	var accel := spec.acceleration[maxi(gear-1,0)]*throttle
+	var left := int(flat(0))+int(flat(2))
+	var right := int(flat(1))+int(flat(3))
+	var loss := left+right
+	var power := motor_health/100.
+	var accel := spec.acceleration[maxi(gear-1,0)]*throttle*power
+	if loss>0:
+		steer = clampf(steer,-.58,.58)
+		accel *= .72 if loss==1 else .28
+	if power==0:
+		rpm = 0
 	if _shift_time>0:
 		accel *= .28
 	if (gear<0 and pace*3.6>=spec.reverse_kmh) or (gear>0 and pace*3.6>=spec.top_kmh):
@@ -92,7 +120,8 @@ func drive(dt: float, pedal: float, turn: float, hand: bool) -> void:
 	var decel := spec.brake if braking else (5.6 if hand else 0.0)
 	contacts = 0
 	skid = 0
-	for mount: Vector3 in mounts:
+	for i: int in mounts.size():
+		var mount := mounts[i]
 		var arm := global_basis*mount
 		var from := global_position+arm
 		var ray := PhysicsRayQueryParameters3D.create(from,from+Vector3.DOWN*.72,1,[get_rid()])
@@ -105,10 +134,17 @@ func drive(dt: float, pedal: float, turn: float, hand: bool) -> void:
 		var lift := mass*9.8/4+(spec.ride_height-height)*spec.spring-linear_velocity.y*spec.damper
 		apply_central_force(Vector3.UP*maxf(lift,0))
 		var rear := mount.z>0
-		var tire := global_basis.x.rotated(Vector3.UP,0.0 if rear else steer)
+		var angle := steer if loss==0 else steer*(.68 if loss==1 else .19)+.18*(left-right)
+		if loss>=2:
+			angle += .17*smoothstep(2.,9.,pace)*sin(global_position.x*.49+global_position.z*.31)
+		var tire := global_basis.x.rotated(Vector3.UP,0.0 if rear else angle)
 		var slip := (linear_velocity+angular_velocity.cross(arm)).dot(tire)
 		var grip := traction(p)
 		var lateral := grip*9.3
+		if flat(i):
+			lateral *= .22
+		if loss>=2 and rear:
+			lateral *= .12
 		if rear:
 			lateral *= .12 if hand else (1.0-_breakaway*absf(throttle)*.91)
 			skid = maxf(skid,absf(slip))
