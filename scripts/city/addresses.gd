@@ -13,6 +13,7 @@ var step := 0
 var archive := ""
 var inside := false
 var hours := 0.
+var feedback: Label
 var counter: Label
 var door: Vector3
 var markers: Array[Label3D] = []
@@ -105,6 +106,7 @@ func enter() -> void:
 	game._show(game.Screen.FLAT,Control.new())
 	var card := Widgets.panel(game.page,"Снежная, 5    /    Квартира 17",575,leave)
 	counter = Widgets.label(card,"",18,Widgets.ORANGE)
+	feedback = Widgets.label(card,"",16)
 	Widgets.button(card,"Сменить верхнюю одежду",change)
 	Widgets.button(card,"Оставить оружие",discard)
 	Widgets.button(card,"Перекрасить седан   •   200 ₽",repaint)
@@ -122,25 +124,26 @@ func change() -> void:
 
 func discard() -> void:
 	game.player.restore_weapon(-1)
-	counter.text = "Оружия при себе нет"
+	feedback.text = "Оружия при себе нет"
 
 func repaint() -> void:
 	if not game.wallet.spend(200):
-		counter.text = "Не хватает денег"
+		feedback.text = "Не хватает денег"
 		return
 	var ride: Ride = game.ride
 	ride.paint = (ride.paint+1)%Coachwork.COLORS.size()
 	ride.model.finishes[0].set_shader_parameter("enamel",Color(Coachwork.COLORS[ride.paint]))
-	counter.text = "Цвет седана • "+Militia.COLORS[ride.paint]
+	feedback.text = "Цвет седана • "+Militia.COLORS[ride.paint]
 
 func rest() -> void:
 	if not inside: return
 	if not dept.pending.is_empty() or not dept.reports.is_empty():
-		counter.text = "Сначала дождитесь окончания проверки"
+		feedback.text = "Сначала дождитесь окончания проверки"
 		return
-	game.clock.advance(24*WorldClock.SECONDS_PER_HOUR/game.clock.speed)
+	if game.clock.speed>0: game.clock.advance(24*WorldClock.SECONDS_PER_HOUR/game.clock.speed)
 	game.weather.advance(24)
 	wait_hours(24.)
+	feedback.text = "Прошли сутки   /   "+Militia.LEVELS[dept.level]
 	status()
 
 func wait_hours(amount: float) -> void:

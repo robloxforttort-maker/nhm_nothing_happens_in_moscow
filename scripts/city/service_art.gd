@@ -6,6 +6,7 @@ static func block(parent: Node3D, at: Vector3, size: Vector3, tint: String) -> M
 	var cube := BoxMesh.new()
 	cube.size = size
 	node.mesh = cube
+	node.visibility_range_end = 58
 	node.position = at
 	node.material_override = PedestrianRig.surface(Color(tint))
 	parent.add_child(node)

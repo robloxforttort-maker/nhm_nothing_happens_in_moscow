@@ -49,6 +49,13 @@ func latest_load() -> void:
 	pending = files.get("pending",[])
 	files.pending = pending
 
+func shout(words: String) -> void:
+	if OS.get_name()!="Windows" or DisplayServer.get_name()=="headless": return
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH): return
+	var voices := DisplayServer.tts_get_voices_for_language("ru")
+	if not voices.is_empty() and not DisplayServer.tts_is_speaking():
+		DisplayServer.tts_speak(words,voices[0],int(game.prefs.values.volume),.89,1.09)
+
 func shot() -> void:
 	for officer: PatrolOfficer in officers:
 		if officer.active() and officer.sight(game.player.position+Vector3.UP):
@@ -130,7 +137,7 @@ func _physics_process(dt: float) -> void:
 
 func available(place: Vector3) -> PatrolOfficer:
 	for officer: PatrolOfficer in officers:
-		if officer.active() and not officer.gai and (officer.actor.position.distance_to(place)<45 or teams.size()>=4):
+		if officer.active() and not officer.gai and (not officer.seen or teams.size()>=4) and (officer.actor.position.distance_to(place)<45 or teams.size()>=4):
 			return officer
 	return null
 
@@ -148,7 +155,7 @@ func dispatch(place: Vector3, inspect_scene: bool) -> bool:
 			stop += d.cross(Vector3.UP)*2.-d*(5.+teams.size()*5)
 			var start := stop-d*distance
 			if maxf(absf(start.x),absf(start.z))>244 or not game.traffic.hidden(start): continue
-			if not game.ride._clear_space(start,Vector3(4,1,4),0,[]): continue
+			if not game.ride._clear_space(start,Vector3(4,.65,4),0): continue
 			var vehicle: RoadCar = game.traffic.add_car({"position":start,"yaw":atan2(-d.x,-d.z),"paint":0},true)
 			vehicle.delivery = true
 			vehicle.desired = 15
@@ -160,7 +167,7 @@ func dispatch(place: Vector3, inspect_scene: bool) -> bool:
 			return true
 	return false
 
-func deploy(unit: RoadCar) -> void:
+func deploy(unit: RoadCar, traffic_stop := false) -> void:
 	var where: Vector3 = unit.get_meta("crew")
 	var investigate: bool = unit.get_meta("inspect")
 	unit.remove_meta("crew")
@@ -174,8 +181,9 @@ func deploy(unit: RoadCar) -> void:
 	unit.audio.effect("door")
 	for i: int in 2:
 		var agent := PatrolOfficer.new()
-		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),false,officers.size())
+		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),traffic_stop,officers.size())
 		agent.last = where
+		if traffic_stop: agent.actor.rotation.y = unit.car.rotation.y
 		agent.checking = investigate and i==0 and unit.seat_health.health>0
 		if i==0 and unit.seat_health.health<=0:
 			agent.actor.queue_free()
@@ -212,7 +220,7 @@ func confirm(detail: Dictionary) -> void:
 	if level==0 and not history.is_empty() and description.get("serial","")!=detail.serial and not detail.face:
 		victims.clear()
 		history.clear()
-	if not detail.victim.is_empty() and not victims.has(detail.victim): victims.append(detail.victim)
+	if detail.kind!="Угон" and not detail.victim.is_empty() and not victims.has(detail.victim): victims.append(detail.victim)
 	level = maxi(level,3 if victims.size()>=4 else (2 if victims.size()>=2 else 1))
 	last_seen = detail.place
 	if detail.shirt>=0 or description.is_empty(): description = detail

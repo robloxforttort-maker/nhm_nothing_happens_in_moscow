@@ -69,10 +69,28 @@ func build(game: Node, close: Callable) -> void:
 		else:
 			game.record("Сначала выдайте пистолет")
 	)
-	Widgets.label(card,"ЖУРНАЛ СИСТЕМ",15,Widgets.MUTED)
+	var cases := Widgets.row(card)
+	Widgets.button(cases,"Свидетель",func() -> void:
+		game.militia.crime(player.position,"Стрельба","")
+		game.record("Звонков в работе • %d"%game.militia.reports.size())
+	)
+	Widgets.button(cases,"+ Дело",func() -> void:
+		var dept: Militia = game.militia
+		dept.confirm(dept.evidence(player.position,"Проверка","тест %d"%dept.victims.size(),true))
+	)
+	Widgets.button(cases,"Закрыть",func() -> void:
+		game.militia.close_case("Проверка")
+	)
+	Widgets.button(cases,"ДПС",func() -> void:
+		game.militia.gai.cooldown = 0
+		game.militia.gai.request("Проверка документов",player.position,true)
+	)
+	Widgets.button(cases,"Смена сигнала",func() -> void:
+		game.district.signals.phase = fmod(game.district.signals.phase+14,28)
+	)
 	output = TextEdit.new()
 	output.editable = false
-	output.custom_minimum_size.y = 58
+	output.custom_minimum_size.y = 42
 	card.add_child(output)
 	output.text = "\n".join(game.history)
 	output.scroll_vertical = output.get_line_count()

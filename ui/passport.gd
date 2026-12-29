@@ -29,6 +29,7 @@ func display(person: Citizen, close: Callable) -> void:
 	card.add_child(paper)
 	var row := Widgets.row(paper)
 	var image := SubViewportContainer.new()
+	image.custom_minimum_size = Vector2(160,200)
 	row.add_child(image)
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(160,200)
@@ -55,5 +56,7 @@ func display(person: Citizen, close: Callable) -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var text := Widgets.column(row,16)
 	Widgets.label(text,"МОСКВА   •   ОВД СНЕЖНОГО РАЙОНА",16,Color("812e27"))
-	Widgets.label(text,person.identity().replace("\n","\n\n"),19,Color("302821"))
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var fields := Widgets.label(text,person.identity().replace("\n","\n\n"),19,Color("302821"))
+	fields.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	Widgets.label(text,"ПРОПИСАН     /     ИГРОВОЙ ДОКУМЕНТ",15,Color("70423b"))

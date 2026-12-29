@@ -134,7 +134,7 @@ func near_door() -> bool:
 	var local := car.to_local(driver.position)
 	return absf(local.x)<2.45 and absf(local.z)<1.65 and absf(local.y)<1.4
 
-func _clear_space(point: Vector3, size: Vector3, yaw: float, exclude: Array[RID]) -> bool:
+func _clear_space(point: Vector3, size: Vector3, yaw: float, exclude: Array[RID] = []) -> bool:
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var query := PhysicsShapeQueryParameters3D.new()

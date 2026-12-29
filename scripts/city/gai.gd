@@ -10,7 +10,7 @@ var elapsed := 0.
 var checking := false
 var pursuit := false
 var last := Vector3.ZERO
-var red_entry := false
+var driving := false
 var random_check := 6.
 var prior := Vector3.ZERO
 var mobile: RoadCar
@@ -36,23 +36,36 @@ func setup(dept: Node) -> void:
 			mobile = car
 			patrol_route = StreetTraffic.circuit(Vector3(-50,0,-50),true)
 			car.route = patrol_route
-			car.index = 5
+			car.index = 4
 			car.desired = 8
 	game.session.offence.connect(_hit)
 
 func _hit(place: Vector3, kind: String, _who: String) -> void:
 	if kind=="Наезд" and station.game.ride.seated: request("Наезд на пешехода",place)
 
+func mobile_sees(place: Vector3) -> bool:
+	if mobile.parked or mobile.car.position.distance_to(place)>34: return false
+	var origin := mobile.car.position+Vector3.UP*.81
+	if -mobile.car.basis.z.dot(origin.direction_to(place))<.2: return false
+	var query := PhysicsRayQueryParameters3D.create(origin,place+Vector3.UP*1.56,1,[mobile.car.get_rid(),station.game.ride.car.get_rid()])
+	return mobile.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
 func request(why: String, place: Vector3, force := false) -> bool:
 	if inspector or cooldown>0: return false
+	if not force and mobile_sees(place) and mobile.speed<13:
+		mobile.parked = true
+		mobile.set_meta("crew",place)
+		mobile.set_meta("inspect",false)
+		station.deploy(mobile,true)
 	for officer: PatrolOfficer in station.officers:
 		if not officer.gai or not officer.active(): continue
-		if force or (officer.actor.position.distance_to(place)<35 and officer.actor.has_sight(place+Vector3.UP)):
+		if force or (officer.actor.position.distance_to(place)<35 and officer.sight(place+Vector3.UP)):
 			inspector = officer
 			reason = why
 			elapsed = 0
 			last = place
 			officer.unit.audio.effect("whistle",-2)
+			station.shout("Остановитесь!")
 			station.game.record("ДПС • Остановитесь!  "+why)
 			return true
 	return false
@@ -66,7 +79,7 @@ func tick(dt: float) -> void:
 	random_check -= dt
 	if inspector and not inspector.active(): finish()
 	if pursuit:
-		if inspector.sight(game.player.position+Vector3.UP):
+		if inspector.sight(game.player.position+Vector3.UP) or mobile_sees(game.player.position):
 			last = game.player.position
 			station.observe(last)
 		if is_instance_valid(mobile) and not mobile.parked:
@@ -74,25 +87,43 @@ func tick(dt: float) -> void:
 				mobile.parked = true
 				station.deploy(mobile)
 			else:
-				mobile.route = PackedVector3Array([Vector3(last.x,.425,last.z)])
+				mobile.route = chase_route(mobile.car.position,last)
+				mobile.set_meta("crew",last)
 				mobile.index = 0
-	if not mobile.parked: mobile.tick(dt,game,game.district.signals)
+	mobile.tick(dt,game,game.district.signals)
 	if not ride.seated:
-		if inspector and not pursuit: elapsed += dt
-		red_entry = false
+		if inspector and not pursuit:
+			elapsed += dt
+			if elapsed>3 and not inspector.sight(game.player.position+Vector3.UP): finish()
+		driving = false
 		return
-	var red: bool = game.district.signals.red(at,-ride.car.basis.z)
+	var red: bool = driving and game.district.signals.crossed_red(prior,at,-ride.car.basis.z)
 	if not inspector:
 		if speed>16.67: request("Превышение скорости",at)
-		elif red and not red_entry and speed>1: request("Проезд на красный",at)
+		elif red and speed>1: request("Проезд на красный",at)
 		elif random_check<=0 and speed>1:
 			random_check = 6.
 			if randf()<.24: request("Проверка документов",at)
 	elif not checking and not pursuit:
 		elapsed += dt
 		if elapsed>2 and speed>3 and at.distance_to(last)>18: flee()
-	red_entry = red
+	driving = true
 	prior = at
+
+# Follow streets to the last sighting. Do not cut through residential blocks.
+static func chase_route(start: Vector3, goal: Vector3) -> PackedVector3Array:
+	var a := RoadSignals.crossing(start)
+	var b := RoadSignals.crossing(goal)
+	var along_z := absf(start.x-a.x)<absf(start.z-a.z)
+	var end_z := absf(goal.x-b.x)<absf(goal.z-b.z)
+	var destination := Vector3(b.x if end_z else goal.x,.425,goal.z if end_z else b.z)
+	var turn := Vector3(a.x,.425,b.z) if along_z else Vector3(b.x,.425,a.z)
+	if along_z==end_z:
+		if (along_z and a.x==b.x) or (not along_z and a.z==b.z): return PackedVector3Array([destination])
+		if start.distance_to(turn)>3: return PackedVector3Array([turn,b+Vector3.UP*.425,destination])
+		return PackedVector3Array([b+Vector3.UP*.425,destination])
+	if start.distance_to(turn)>3: return PackedVector3Array([turn,destination])
+	return PackedVector3Array([destination])
 
 func duty(officer: PatrolOfficer,dt: float) -> bool:
 	var game: Node = station.game
@@ -103,7 +134,7 @@ func duty(officer: PatrolOfficer,dt: float) -> bool:
 		if actor.position.distance_to(home)>1.2:
 			WitnessReport.walk(actor,home,1.6,dt)
 		else:
-			actor.rotation.y = -2.6
+			actor.rotation.y = -2.6 if officer.unit!=mobile else mobile.car.rotation.y
 			actor.rig.animate(dt,0,false)
 		return true
 	var at: Vector3 = game.player.position

@@ -42,7 +42,11 @@ func sight(target: Vector3) -> bool:
 	var distance := actor.position.distance_to(target)
 	if distance>39: return false
 	var dir := actor.position.direction_to(target)
-	return (distance<7 or -actor.basis.z.dot(dir)>.08) and actor.has_sight(target)
+	if distance>=7 and -actor.basis.z.dot(dir)<=.08: return false
+	var ride: Ride = station.game.ride
+	if not ride.seated: return actor.has_sight(target)
+	var ray := PhysicsRayQueryParameters3D.create(actor.position+Vector3.UP*1.44,target,1,[ride.car.get_rid()])
+	return actor.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func think(dt: float) -> void:
 	var game: Node = station.game
@@ -65,7 +69,7 @@ func think(dt: float) -> void:
 		visible_time -= dt
 		if visible_time<=0: seen = false
 	actor.weapon.visible = attack>0 or station.level>=3
-	if checking and not seen:
+	if checking and (not seen or attack<=0):
 		station.inspect(self,dt)
 		return
 	if gai and not seen and station.post_duty(self,dt): return
@@ -75,8 +79,10 @@ func think(dt: float) -> void:
 		return
 	if not warning:
 		game.record("Милиция! Стойте!   H — сдаться")
+		station.shout("Милиция! Стойте!")
+		unit.audio.effect("radio")
 		warning = true
-		cooldown = .9
+		cooldown = 1.65
 	if view and attack>0 and distance<24:
 		var shelter := unit.car.position+unit.car.basis.z*side*2.55 if is_instance_valid(unit) else last
 		var blocked := _bystander(eye,target)
@@ -90,7 +96,7 @@ func think(dt: float) -> void:
 		if cooldown<=0:
 			actor.weapon.try_fire(eye,eye.direction_to(target),actor.ignore)
 			cooldown = randf_range(.85,1.48)
-	elif view and distance<2.3 and attack<=0:
+	elif view and distance<2.3 and attack<=0 and cooldown<=0:
 		station.arrest()
 	else:
 		WitnessReport.walk(actor,last,3.22,dt)

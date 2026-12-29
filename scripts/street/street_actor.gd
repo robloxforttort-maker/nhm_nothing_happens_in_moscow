@@ -291,7 +291,7 @@ func set_distance(meters: float) -> void:
 		return
 	visible = meters < 130
 	rig.detailed.visible = meters < (27 if rig.detailed.visible else 24)
-	set_physics_process(meters < 82)
+	set_physics_process(meters < 82 or assignment.is_valid())
 	if weapon:
 		weapon.set_physics_process(meters < 82)
 

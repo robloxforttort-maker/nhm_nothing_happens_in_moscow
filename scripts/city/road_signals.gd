@@ -19,9 +19,9 @@ func aspect(lane: int) -> int:
 	var local := fmod(phase+lane*14.,28.)
 	return 2 if local<11 else (1 if local<13 else 0)
 
-func red(at: Vector3, heading: Vector3) -> bool:
+func crossed_red(prior: Vector3, at: Vector3, heading: Vector3) -> bool:
 	var gap := crossing(at)-at
-	return absf(gap.dot(heading.cross(Vector3.UP)))<5.6 and gap.dot(heading)>8 and gap.dot(heading)<13 and aspect(axis(heading))==0
+	return absf(gap.dot(heading.cross(Vector3.UP)))<5.6 and (crossing(at)-prior).dot(heading)>=12 and gap.dot(heading)<12 and aspect(axis(heading))==0
 
 func wait_here(p: Vector3, heading: Vector3) -> bool:
 	if flashing:

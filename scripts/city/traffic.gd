@@ -82,7 +82,7 @@ func _physics_process(dt: float) -> void:
 				if a.distance_to(b)<35: continue
 				var at := a.lerp(b,randf_range(.22,.78))
 				if not hidden(at) or at.distance_to(game.player.position)>86: continue
-				if not game.ride._clear_space(at,Vector3(5,1,5),0,[]): continue
+				if not game.ride._clear_space(at,Vector3(5,.65,5),0): continue
 				unit.car.position = at
 				unit.car.look_at(b)
 				unit.route = path
@@ -126,8 +126,7 @@ func take(unit: RoadCar) -> void:
 	var last: Dictionary = game.ride.snapshot()
 	last.parked = true
 	if not unit.parked: eject(unit,true)
-	incident.emit(unit.car.position,"Угон",unit.plate)
-	unit.audio.effect("door")
+	var place := unit.car.position
 	var index := cars.find(unit)
 	cars.remove_at(index)
 	unit.free()
@@ -139,6 +138,8 @@ func take(unit: RoadCar) -> void:
 	add_child(eye)
 	eye.global_transform = game.player.camera.global_transform
 	game.ride.spawn(game.player,game.snow,data)
+	incident.emit(place,"Угон",game.ride.plate)
+	parked_car.audio.effect("door")
 	eye.make_current()
 	var t := create_tween()
 	t.tween_property(eye,"global_transform",game.ride.camera.global_transform,.37)

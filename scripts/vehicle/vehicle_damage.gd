@@ -133,6 +133,8 @@ func _refresh() -> void:
 	flame.emitting = burning
 	light.visible = burning
 	smoke.emitting = (car.motor_health<=55 and state!=Stage.WRECK) or burning
+	smoke.visible = smoke.emitting
+	flame.visible = flame.emitting
 	if state>=Stage.BURNING and not _blackened:
 		_blackened = true
 		car.motor_health = 0
