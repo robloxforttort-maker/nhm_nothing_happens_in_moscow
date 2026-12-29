@@ -3,13 +3,11 @@ Metres in game coordinates: X right, Y up, -Z forward. No imported assets.
 """
 import bpy
 import math
-import random
 import sys
 from math import pi, sin, cos
 from mathutils import Vector
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-random.seed(2106)
 groups = {}
 
 
@@ -32,6 +30,8 @@ iron = material('Alloy', (.31,.32,.29), .47,.36)
 black = material('Rubber', (.018,.019,.022),0,.78)
 dark = material('Recess', (.006,.007,.009))
 glass = material('Glass', (.14,.23,.25),.1,.16,.23)
+mirror = material('MirrorFace',(.27,.34,.38),.62,.12)
+optic = material('Optic',(.48,.49,.46),.31,.16)
 lens = material('Lens', (.82,.75,.53),.22,.13)
 red = material('Ruby', (.64,.013,.009),.17,.23)
 orange = material('Amber', (.94,.21,.008),.12,.24)
@@ -39,7 +39,6 @@ snow = material('Frost', (.73,.79,.84),0,.93)
 cloth = material('Velour', (.13,.082,.061),0,.92)
 wood = material('Veneer', (.23,.074,.022),.06,.32)
 mud = material('Salt', (.18,.15,.12),0,.92)
-rust = material('Oxide', (.21,.055,.014))
 dial = material('Ivory', (.83,.78,.61))
 
 
@@ -153,11 +152,13 @@ for s in (-1,1):
     box('Shell',(s*.742,.219,0),(.1,.054,1.71),black,.013)
     box('Shell',(s*.796,.828,.11),(.016,.025,2.04),trim)
     box('Shell',(s*.8,.712,-1.67),(.018,.051,.112),orange)
-    # Salt spray and oxidized edges, visibility set per paint variant.
-    for i in range(56):
-        z = random.uniform(-.81,.81)
-        y = .302+random.random()**3*.156
-        box('Grime',(s*.807,y,z),(.004,random.uniform(.006,.029),random.uniform(.012,.07)),rust if i%7==0 else mud)
+    # The road salt layer follows the panel shader in Godot.
+    for end in [-1,1]:
+        z=end*1.21
+        liner = [(s*.734,.219,z-.346)]
+        liner += [(s*.734,.292+.347*sin(i*pi/16),z-.347*cos(i*pi/16)) for i in range(17)]
+        liner.append((s*.734,.219,z+.346))
+        skin('ArchLiner',liner,dark)
     a,b,c,d = (s*.76,.86,-.867),(s*.632,1.37,-.455),(s*.632,1.37,.742),(s*.76,.86,1.155)
     skin('SideGlass'+suffix,[a,b,c,d],glass)
     path('Roof',[a,b,c,d],.036,paint)
@@ -174,9 +175,13 @@ for s in (-1,1):
     path('Roof',[(s*.765,.862,-.584),(s*.667,1.202,-.584)],.013,black)
     skin('Roof',[(s*.765,.851,.86),c,d],paint,.038)
     path('Roof',[(s*.666,1.38,-.471),(s*.666,1.38,.79)],.012,trim)
-    rod('Mirrors',(s*.758,.866,-.697),(s*.884,.953,-.697),.019,black)
+    box('Mirrors',(s*.774,.871,-.697),(.049,.034,.134),black,.01)
+    rod('Mirrors',(s*.758,.866,-.697),(s*.884,.953,-.697),.017,trim)
+    rod('Mirrors',(s*.879,.95,-.698),(s*.879,.923,-.698),.027,iron)
+    box('Mirrors',(s*.897,.966,-.712),(.182,.106,.045),trim,.021)
+    box('Mirrors',(s*.897,.966,-.676),(.188,.117,.025),trim,.011)
     box('Mirrors',(s*.897,.966,-.696),(.184,.114,.061),black,.025)
-    box('Mirrors',(s*.897,.966,-.662),(.158,.089,.009),iron)
+    box('Mirrors',(s*.897,.966,-.662),(.169,.096,.009),mirror)
     path('Wipers',[(s*.292,.887,-.856),(s*.292-.16,.921,-.829)],.009,black)
     rod('Wipers',(s*.292-.304,.95,-.812),(s*.292+.108,.90,-.851),.009,black)
 
@@ -218,10 +223,17 @@ for j in range(-9,10):
     box('Grille',(j*.041,.68,-2.032),(.005,.214,.014),iron)
 for s in [-1,1]:
     for x in [.48,.668]:
-        rod('Lights',(s*x,.694,-2.019),(s*x,.694,-2.045),.089,trim,24)
-        rod('Lights',(s*x,.694,-2.047),(s*x,.694,-2.056),.074,lens,24)
-        for i in [-1,0,1]:
-            box('Lights',(s*x+i*.032,.694,-2.058),(.005,.107,.003),iron)
+        rod('Lights',(s*x,.694,-2.019),(s*x,.694,-2.04),.092,black,32)
+        rod('Lights',(s*x,.694,-2.04),(s*x,.694,-2.047),.088,trim,32)
+        hoop('Lights',(s*x,.694,-2.049),.082,.006,trim)
+        rod('Lights',(s*x,.694,-2.048),(s*x,.694,-2.051),.077,black,32)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=10,location=xyz((s*x,.694,-2.05)))
+        bulb=bpy.context.object
+        bulb.scale=(.074,.014,.074)
+        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+        bpy.ops.object.shade_smooth()
+        put('Lights',bulb,optic)
+    box('Lights',(s*x+i*.032,.694,-2.058),(.005,.107,.003),iron)
     box('Lights',(s*.583,.507,-2.033),(.059,.057,.028),lens)
     box('Lights',(s*.672,.507,-2.033),(.113,.057,.028),orange,.008)
     box('Tail',(s*.515,.671,1.99),(.402,.171,.085),trim,.013)

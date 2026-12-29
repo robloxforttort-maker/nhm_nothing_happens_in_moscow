@@ -7,24 +7,51 @@ var wheels: Array[Node3D] = []
 var spin := 0.0
 var far := false
 
+const STREET := preload("res://scenes/vehicle/street.webp")
+var finishes: Array[ShaderMaterial] = []
+var panes: ShaderMaterial
+var _last_light := -1.0
+var _inside := false
+
+func _finish(shader: Shader) -> ShaderMaterial:
+	var surface := ShaderMaterial.new()
+	surface.shader = shader
+	surface.set_shader_parameter("street",STREET)
+	finishes.append(surface)
+	return surface
+
 func setup(color: int, grime: float, registration: String) -> void:
 	add_child(body)
-	var enamel := StandardMaterial3D.new()
-	enamel.albedo_color = Color(COLORS[color])
-	enamel.metallic = .31
-	enamel.roughness = .22+.14*grime
+	var enamel := _finish(preload("res://scenes/vehicle/paint.gdshader"))
+	enamel.set_shader_parameter("enamel",Color(COLORS[color]))
+	enamel.set_shader_parameter("grime",grime)
+	panes = _finish(preload("res://scenes/vehicle/windows.gdshader"))
+	var mirror := _finish(preload("res://scenes/vehicle/windows.gdshader"))
+	mirror.set_shader_parameter("silver",true)
+	var optic := _finish(preload("res://scenes/vehicle/optics.gdshader"))
+	var chrome := _finish(preload("res://scenes/vehicle/optics.gdshader"))
+	chrome.set_shader_parameter("reflector",true)
+	var surfaces := {"Enamel":enamel,"Salt":enamel,"Glass":panes,"MirrorFace":mirror,"Optic":optic}
 	for part: MeshInstance3D in body.get_children():
 		# Тени корпуса и крыши достаточны для мелких деталей и салона.
 		if part.name not in ["Shell","Roof","Hood","Boot","FarBody","FarWheels"]:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for index: int in part.mesh.get_surface_count():
 			var mat := part.mesh.surface_get_material(index)
-			if mat.resource_name=="Enamel":
-				part.set_surface_override_material(index,enamel)
-			elif mat.resource_name in ["Salt","Oxide"]:
-				var dirt := mat.duplicate() as StandardMaterial3D
-				dirt.albedo_color = enamel.albedo_color.lerp(dirt.albedo_color,grime)
-				part.set_surface_override_material(index,dirt)
+			if surfaces.has(mat.resource_name):
+				part.set_surface_override_material(index,surfaces[mat.resource_name])
+			elif mat.resource_name=="Chrome" and part.name in ["Lights","Mirrors"]:
+				part.set_surface_override_material(index,chrome)
+	var shadow := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2.55,4.62)
+	shadow.mesh = plane
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.position.y = .039
+	var contact := ShaderMaterial.new()
+	contact.shader = preload("res://scenes/vehicle/contact.gdshader")
+	shadow.material_override = contact
+	add_child(shadow)
 	for id: String in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
 		wheels.append(body.get_node(id))
 	for side: int in [-1,1]:
@@ -45,6 +72,16 @@ func animate(car: SedanChassis, seated: bool, distance: float, dt: float) -> voi
 		_lod(not far)
 	if far:
 		return
+	var environment := get_world_3d().environment
+	if environment and absf(environment.ambient_light_energy-_last_light)>.003:
+		_last_light = environment.ambient_light_energy
+		for surface: ShaderMaterial in finishes:
+			surface.set_shader_parameter("daylight",clampf((_last_light-.13)*3.1,.13,1.1))
+	var eye := get_viewport().get_camera_3d()
+	var inside := seated and eye and eye.global_position.distance_to(car.global_position)<1.6
+	if inside!=_inside:
+		_inside = inside
+		panes.set_shader_parameter("inside",inside)
 	var speed := car.linear_velocity.dot(-car.global_basis.z)
 	body.get_node("Snow").visible = not seated
 	body.rotation = Vector3(car.pitch,0,car.roll)
