@@ -15,6 +15,7 @@ var horn := 0.
 var panic := 0.
 var parked := false
 var patrol := false
+var ramming := false
 var plate := ""
 var paint := 0
 var grime := 0.
@@ -91,7 +92,7 @@ func tick(dt: float, game: Node, signals: RoadSignals) -> void:
 	if driver: driver.visible = not (patrol and parked) and range_m<24 and damage.state<VehicleDamage.Stage.BURNING
 	if damage.state>=VehicleDamage.Stage.BURNING: return
 	delay += dt
-	if range_m>64 and delay<.18: return
+	if range_m>64 and delay<(.08 if patrol else .18): return
 	dt = delay
 	delay = 0
 	var d := -car.basis.z
@@ -112,6 +113,11 @@ func tick(dt: float, game: Node, signals: RoadSignals) -> void:
 		var waiting := not patrol and absf(gap.dot(car.basis.x))<4 and stop>12 and stop<26 and signals.aspect(RoadSignals.axis(d))==0
 		if waiting: target = minf(target,maxf(0,(stop-14.3)*1.35))
 		var ahead := obstacle(1.35+speed*speed*.066+speed*.28)
+		if ramming and ahead==game.ride.car:
+			if game.militia.pursuit.bump(game.ride,car,speed,audio,2.1):
+				speed = 0
+				target = 0
+			elif game.militia.pursuit.ram_delay<=0: ahead = null
 		if ahead:
 			if ahead is StreetActor and not ahead.employee:
 				ahead.yielding_until = .8

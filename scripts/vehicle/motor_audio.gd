@@ -38,7 +38,7 @@ func running(on: bool) -> void:
 
 func mix_drive(car: SedanChassis, road_speed := -1.) -> void:
 	var pace := car.linear_velocity.length() if road_speed<0 else road_speed
-	engine.pitch_scale = car.rpm/1800
+	engine.pitch_scale = maxf(.1,car.rpm/1800)
 	engine.volume_db = -11+4*absf(car.throttle) if car.motor_health>0 else -80
 	tires.volume_db = linear_to_db(minf(.31,pace*.009+car.skid*.04))
 	tires.pitch_scale = .62+pace*.026

@@ -78,19 +78,25 @@ func tick(dt: float) -> void:
 	cooldown -= dt
 	random_check -= dt
 	if inspector and not inspector.active(): finish()
-	if pursuit:
+	if pursuit and station.level<3:
 		if inspector.sight(game.player.position+Vector3.UP) or mobile_sees(game.player.position):
 			last = game.player.position
 			station.observe(last)
 		if is_instance_valid(mobile) and not mobile.parked:
 			if mobile.car.position.distance_to(last)<8:
 				mobile.parked = true
+				mobile.set_meta("crew",last)
+				mobile.set_meta("inspect",false)
 				station.deploy(mobile)
 			else:
 				mobile.route = chase_route(mobile.car.position,last)
 				mobile.set_meta("crew",last)
 				mobile.index = 0
+	if station.level and not mobile.parked and (not inspector or station.level==3):
+		station.pursuit.steer(mobile,4,game)
+	else: mobile.ramming = false
 	mobile.tick(dt,game,game.district.signals)
+	if station.level==3: return
 	if not ride.seated:
 		if inspector and not pursuit:
 			elapsed += dt

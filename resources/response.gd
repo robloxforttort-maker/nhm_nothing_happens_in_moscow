@@ -6,10 +6,16 @@ extends Resource
 @export var pistol_hits := 4
 @export var helmet_hits := 1
 @export var regional := 2
-@export var federal := 4
+@export var federal := 8
 @export var capacity := 5
 @export var replacement := 60.
 @export var officer_limit := 28
+@export var search_interval := 2.5
+@export var patrol_speed := 23.
+@export var truck_speed := 19.
+@export var ram_pause := 2.4
+@export var ram_push := 6.
+@export var landing_teams := 4
 @export var car_limit := 6
 @export var baton_range := 1.5
 @export var fall_time := 4.
