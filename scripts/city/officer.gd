@@ -4,7 +4,7 @@ extends RefCounted
 enum State { PATROL, INVESTIGATE, SEARCH, APPROACH, COVER, FLANK, ARREST, COMBAT, AID }
 var state := State.PATROL
 var actor: StreetActor
-var unit: RoadCar
+var unit: Node3D
 var station: Node
 var gai := false
 var warning := false
@@ -21,7 +21,7 @@ var question := 0.
 var side := 1
 var visible_time := 0.
 
-func spawn(dept: Node, vehicle: RoadCar, where: Vector3, traffic_post: bool, number: int) -> void:
+func spawn(dept: Node, vehicle: Node3D, where: Vector3, traffic_post: bool, number: int) -> void:
 	station = dept
 	unit = vehicle
 	gai = traffic_post
@@ -84,7 +84,7 @@ func think(dt: float) -> void:
 	else:
 		visible_time -= dt
 		if visible_time<=0: seen = false
-	actor.weapon.visible = drawn and seen
+	actor.weapon.visible = (drawn and seen) or actor.health.helmet>0
 	if actor.stagger>0:
 		actor.stagger -= dt
 		actor.rig.torso.rotation.x = -.23*sin(8*actor.stagger)
@@ -112,7 +112,7 @@ func think(dt: float) -> void:
 		warning = true
 		cooldown = 1.65
 	if view and drawn and distance<24:
-		var shelter := unit.car.position+unit.car.basis.z*side*2.42
+		var shelter: Vector3 = unit.car.position+unit.car.basis.z*side*2.42
 		var predicted := target+player.velocity.limit_length(7)*(distance/RULES.flight_speed)
 		var blocked := _bystander(eye,target) or _bystander(eye,predicted)
 		var cycle := fmod(search+actor.serial%3,6.)
@@ -149,7 +149,7 @@ func aid(dt: float) -> bool:
 		var pelvis := patient.rig.hips.get_parent() as RigidBody3D
 		if not pelvis or pelvis.global_position.distance_to(actor.position)>9: continue
 		state = State.AID
-		var refuge := unit.car.position+unit.car.basis.x*side*1.75
+		var refuge: Vector3 = unit.car.position+unit.car.basis.x*side*1.75
 		if actor.position.distance_to(pelvis.global_position)>1.65:
 			WitnessReport.walk(actor,pelvis.global_position,2.,dt)
 		elif actor.position.distance_to(refuge)>1.:
@@ -162,6 +162,8 @@ func aid(dt: float) -> bool:
 	return false
 
 func search_point() -> Vector3:
+	if unit.has_method("unload") and search<8:
+		return unit.car.to_global(Vector3(side*2.1,0,actor.serial%5*2.-4.))
 	if search<4: return last
 	var stage := (int(search/5)+actor.serial)%4
 	var point := last+Vector3(side*10,0,8 if stage==1 else -8)

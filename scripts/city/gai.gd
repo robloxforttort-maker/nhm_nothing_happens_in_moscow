@@ -130,7 +130,7 @@ func duty(officer: PatrolOfficer,dt: float) -> bool:
 	var actor := officer.actor
 	if pursuit and officer==inspector: return false
 	if officer!=inspector:
-		var home := officer.unit.car.position+Vector3(1.53,0,2.36)
+		var home: Vector3 = officer.unit.car.position+Vector3(1.53,0,2.36)
 		if actor.position.distance_to(home)>1.2:
 			WitnessReport.walk(actor,home,1.6,dt)
 		else:

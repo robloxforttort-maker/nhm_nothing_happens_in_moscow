@@ -7,6 +7,10 @@ var game: Node
 var gai := TrafficPolice.new()
 var reports: Array[WitnessReport] = []
 var phones: Array[Vector3] = []
+const Carrier := preload("res://scripts/city/carrier.gd")
+var trucks: Array[Carrier] = []
+var next_id := 100
+var truck_delay := 0.
 var teams: Array[RoadCar] = []
 var officers: Array[PatrolOfficer] = []
 var files: Dictionary
@@ -113,6 +117,7 @@ func _physics_process(dt: float) -> void:
 	spotted = false
 	gai.tick(dt)
 	_communications(dt)
+	_response(dt)
 	for report: WitnessReport in reports.duplicate():
 		if report.update(dt):
 			pending.append(report.details)
@@ -189,8 +194,9 @@ func deploy(unit: RoadCar, traffic_stop := false) -> void:
 	if unit.damage.state>=VehicleDamage.Stage.BURNING: return
 	unit.audio.effect("door")
 	for i: int in 2:
+		if headcount()>=RULES.officer_limit: break
 		var agent := PatrolOfficer.new()
-		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),traffic_stop,officers.size())
+		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),traffic_stop,serial_next())
 		agent.last = where
 		if traffic_stop: agent.actor.rotation.y = unit.car.rotation.y
 		agent.checking = investigate and i==0 and unit.seat_health.health>0
@@ -322,3 +328,41 @@ func close_case(reason: String) -> void:
 
 func post_duty(officer: PatrolOfficer,dt: float) -> bool:
 	return gai.duty(officer,dt)
+
+func headcount() -> int:
+	var total := 0
+	for officer: PatrolOfficer in officers:
+		if is_instance_valid(officer.actor): total += 1
+	return total
+
+func serial_next() -> int:
+	next_id += 1
+	return next_id
+
+func truck_limit() -> int:
+	return mini(4,RULES.federal if level==3 else (RULES.regional if level==2 else 0))
+
+func _response(dt: float) -> void:
+	truck_delay -= dt
+	for truck: Carrier in trucks.duplicate():
+		truck.advance(dt)
+		if truck.disabled and truck.age>=RULES.replacement and game.traffic.hidden(truck.car.position):
+			for officer: PatrolOfficer in officers:
+				if officer.unit==truck: officer.unit = gai.units[0]
+			trucks.erase(truck)
+			truck.queue_free()
+	if trucks.size()>=truck_limit() or truck_delay>0: return
+	truck_delay = 1.
+	var cross := RoadSignals.crossing(last_seen)
+	for k: int in 4:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP,(k+trucks.size())*PI*.5)
+		var stop := cross-dir*15+dir.cross(Vector3.UP)*2.
+		for length: float in [54.,88.,123.]:
+			var start := stop-dir*length
+			if maxf(absf(start.x),absf(start.z))>243 or not game.traffic.hidden(start): continue
+			if not game.ride._clear_space(start+Vector3.UP*1.7,Vector3(3,2.5,7),atan2(dir.x,dir.z)): continue
+			var truck := Carrier.new()
+			add_child(truck)
+			truck.build(self,start,stop,last_seen)
+			trucks.append(truck)
+			return
