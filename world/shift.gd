@@ -19,7 +19,14 @@ func _ready() -> void:
 	for i: int in [1,2]:
 		var z: float = Shops.CENTERS[i]
 		buttons.append(ServiceArt.block(self,Vector3(19.48,1.095,z+1.2),Vector3(.15,.094,.15),"e22019"))
-		var hinge := Node3D.new()
+		var hinge := AnimatableBody3D.new()
+		hinge.sync_to_physics = false
+		var panel := CollisionShape3D.new()
+		var leaf := BoxShape3D.new()
+		leaf.size = Vector3(.13,2.34,1.5)
+		panel.shape = leaf
+		panel.position = Vector3(0,1.17,.75)
+		hinge.add_child(panel)
 		add_child(hinge)
 		hinge.position = Vector3(23.8,0,z+1.85)
 		ServiceArt.block(hinge,Vector3(0,1.17,.75),Vector3(.13,2.34,1.5),"564638")

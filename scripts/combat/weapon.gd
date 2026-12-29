@@ -72,17 +72,20 @@ func try_fire(origin: Vector3, direction: Vector3, exclude: Array[RID] = []) -> 
 	if ammo <= 0:
 		reload()
 		return false
+	var paths: Array[Vector3] = []
+	for pellet: int in data.pellets: paths.append(_apply_spread(direction.normalized()))
 	if wielder is StreetActor and wielder.job==Occupation.Role.MILITIA:
 		var player: Walker = wielder.session.player
 		if not player.weapon or not player.visible: return false
-		var ray := PhysicsRayQueryParameters3D.create(origin,origin+direction*origin.distance_to(player.position),4,exclude)
-		ray.collide_with_areas = true
-		var first := get_world_3d().direct_space_state.intersect_ray(ray)
-		if first and first.collider is Hitbox and first.collider.health!=player.health: return false
+		for path: Vector3 in paths:
+			var ray := PhysicsRayQueryParameters3D.create(origin,origin+path*origin.distance_to(player.position),4,exclude)
+			ray.collide_with_areas = true
+			var first := get_world_3d().direct_space_state.intersect_ray(ray)
+			if first and first.collider is Hitbox and first.collider.health!=player.health: return false
 	ammo -= 1
 	_cooldown = data.fire_interval
-	for i: int in data.pellets:
-		preload("res://scripts/combat/flight.gd").new().launch(self,origin, _apply_spread(direction.normalized()), exclude)
+	for path: Vector3 in paths:
+		preload("res://scripts/combat/flight.gd").new().launch(self,origin,path,exclude)
 	ammo_changed.emit(ammo, data.magazine_size)
 	fired.emit()
 	return true

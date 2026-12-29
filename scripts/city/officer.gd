@@ -6,6 +6,7 @@ var state := State.PATROL
 var actor: StreetActor
 var unit: Node3D
 var station: Node
+var shield: Area3D
 var gai := false
 var warning := false
 var seen := false
@@ -61,6 +62,11 @@ func think(dt: float) -> void:
 	var distance := actor.position.distance_to(target)
 	var eye := actor.position+Vector3.UP*1.44
 	var view := sight(target)
+	if shield:
+		var lowered := state==State.COMBAT or state==State.AID
+		var point := Vector3(-.52,-.17,-.26) if lowered else Vector3(-.15,-.02,-.73)
+		shield.position = shield.position.move_toward(point,dt*3.)
+		shield.rotation.y = move_toward(shield.rotation.y,PI*.42 if lowered else 0.,dt*6.)
 	var drawn := player.weapon != null and player.visible
 	cooldown = maxf(0,cooldown-dt)
 	search += dt
@@ -84,8 +90,12 @@ func think(dt: float) -> void:
 		station.observe(last)
 	else:
 		visible_time -= dt
-		if visible_time<=0: seen = false
-	actor.weapon.visible = (drawn and seen) or actor.health.helmet>0
+		if visible_time<=0 and seen:
+			seen = false
+			search = 0
+			challenged = false
+			immediate = false
+	actor.weapon.visible = (drawn and seen) or unit.has_method("unload")
 	if actor.stagger>0:
 		actor.stagger -= dt
 		actor.rig.torso.rotation.x = -.23*sin(8*actor.stagger)
@@ -101,7 +111,7 @@ func think(dt: float) -> void:
 		return
 	if not seen:
 		state = State.PATROL
-		if gai and station.post_duty(self,dt): return
+		if gai and (not station.level or station.gai.inspector==self) and station.post_duty(self,dt): return
 		state = State.SEARCH
 		var goal := search_point()
 		WitnessReport.walk(actor,goal,1.76 if actor.position.distance_to(goal)>1 else 0.,dt)
@@ -113,7 +123,7 @@ func think(dt: float) -> void:
 		warning = true
 		cooldown = 1.65
 	if view and drawn and distance<24:
-		var shelter: Vector3 = unit.car.position+unit.car.basis.z*side*2.42
+		var shelter := cover_point(target)
 		var predicted := target+player.velocity.limit_length(7)*(distance/RULES.flight_speed)
 		var blocked := _bystander(eye,target) or _bystander(eye,predicted)
 		var cycle := fmod(search+actor.serial%3,6.)
@@ -128,7 +138,10 @@ func think(dt: float) -> void:
 			WitnessReport.walk(actor,last+offset*5.-actor.basis.z*1.5,2.7,dt)
 			return
 		state = State.COMBAT
-		actor.velocity = Vector3.ZERO
+		# Короткие выходы в сторону между очередями.
+		var move := eye.direction_to(target).cross(Vector3.UP)*side
+		actor.velocity = move*(1.22 if cycle<4.9 else -.84)
+		actor.move_and_slide()
 		actor.rotation.y = atan2(eye.x-target.x,eye.z-target.z)
 		actor.rig.animate(dt,0,true)
 		if cooldown<=0 and attack<=0:
@@ -150,10 +163,26 @@ func think(dt: float) -> void:
 		var offset := actor.basis.x*side*clampf((distance-2)*.32,0,3)
 		WitnessReport.walk(actor,last+offset,3.22,dt)
 
+func cover_point(threat: Vector3) -> Vector3:
+	var obstacle: Node3D = unit.car
+	var best := actor.position.distance_squared_to(obstacle.position)
+	for car: RoadCar in station.game.traffic.cars:
+		var cost := actor.position.distance_squared_to(car.car.position)
+		if car.parked and cost<best:
+			best = cost
+			obstacle = car.car
+	var away := threat.direction_to(obstacle.position)
+	away.y = 0
+	var depth := 3.6 if obstacle is AnimatableBody3D else 2.3
+	var edge := absf(obstacle.basis.z.dot(away))*depth+absf(obstacle.basis.x.dot(away))*1.3
+	var goal := obstacle.position+away.normalized()*edge+away.cross(Vector3.UP)*side*.76
+	goal.y = .08
+	return goal
+
 func aid(dt: float) -> bool:
 	for ally: PatrolOfficer in station.officers:
 		var patient := ally.actor
-		if not is_instance_valid(patient) or patient.mode!=StreetActor.Mode.DOWN or patient.health.bleeding<=0: continue
+		if not is_instance_valid(patient) or patient.carried or patient.mode!=StreetActor.Mode.DOWN or patient.health.bleeding<=0: continue
 		var pelvis := patient.rig.hips.get_parent() as RigidBody3D
 		if not pelvis or pelvis.global_position.distance_to(actor.position)>9: continue
 		state = State.AID

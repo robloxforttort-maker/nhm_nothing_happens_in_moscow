@@ -17,7 +17,7 @@ func _ready() -> void:
 	ServiceArt.block(self,Vector3(0,.041,-.268),Vector3(.026,.025,.175),steel)
 	for i: int in 4:
 		ServiceArt.block(self,Vector3(-.032,.018,.065-i*.04),Vector3(.004,.008,.009),"787880")
-	if get_parent().wielder is Walker:
+	if get_parent() is Weapon and get_parent().wielder is Walker:
 		Art.round_part(self,Vector3(-.031,-.041,-.206),Vector3(.087,.103,.142),"353135")
 		ServiceArt.block(self,Vector3(-.138,-.134,-.092),Vector3(.097,.106,.337),"38434c").rotation = Vector3(.54,-.74,0)
 		Art.round_part(self,Vector3(.014,-.075,.06),Vector3(.085,.122,.115),"353135")

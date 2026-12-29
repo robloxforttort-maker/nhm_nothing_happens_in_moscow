@@ -17,7 +17,9 @@ var station: Node
 var blocked := 0.
 
 func box(x: float,y: float,z: float,w: float,h: float,d: float,tint: String) -> MeshInstance3D:
-	return ServiceArt.block(car,Vector3(x,y,z),Vector3(w,h,d),tint)
+	var piece := ServiceArt.block(car,Vector3(x,y,z),Vector3(w,h,d),tint)
+	piece.visibility_range_end = 160
+	return piece
 
 func build(dept: Node, start: Vector3, stop: Vector3, point: Vector3) -> void:
 	station = dept
@@ -34,7 +36,9 @@ func build(dept: Node, start: Vector3, stop: Vector3, point: Vector3) -> void:
 	collision.position.y = 1.74
 	car.add_child(collision)
 	var zone := VehicleZone.new()
-	zone.setup("Truck",shape)
+	var hull := shape.duplicate() as BoxShape3D
+	hull.size += Vector3.ONE*.04
+	zone.setup("Truck",hull)
 	car.add_child(zone)
 	zone.position = collision.position
 	zone.struck.connect(_damage)
@@ -46,7 +50,10 @@ func build(dept: Node, start: Vector3, stop: Vector3, point: Vector3) -> void:
 	var dark := "282b26"
 	box(0,.82,0,1.6,.4,6.74,dark)
 	box(0,1.29,1.37,2.39,.55,4.28,olive)
-	box(0,2.19,1.37,2.34,1.43,4.22,"747354")
+	box(0,2.19,-.71,2.34,1.43,.06,"747354")
+	box(0,2.91,1.37,2.34,.13,4.22,"747354")
+	for side: int in [-1,1]:
+		box(side*1.135,2.19,1.37,.07,1.43,4.22,"747354")
 	Art.round_part(car,Vector3(0,2.84,1.38),Vector3(2.39,.76,4.34),"77795a")
 	box(0,1.43,-1.38,2.11,.88,1.38,olive)
 	box(0,2.13,-1.38,1.98,.71,1.29,"344451")
@@ -118,7 +125,7 @@ func advance(dt: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit:
 		blocked += dt
-		if hit.collider is StreetActor: hit.collider.threatened(car.position)
+		if hit.collider is StreetActor: hit.collider.panic(car.position,false)
 	else:
 		blocked = 0
 		car.position = car.position.move_toward(destination,dt*12)
@@ -135,16 +142,20 @@ func unload() -> void:
 		if station.headcount()>=RULES.officer_limit: break
 		var agent := PatrolOfficer.new()
 		var side := 1 if i%2 else -1
-		var start := Vector3(side*.57,.76,-1.28) if i<2 else Vector3(0,1.18,2.42)
+		var start := Vector3(side*.57,.76,-1.28) if i<2 else Vector3((i-3)*.63,1.56,2.42)
 		agent.spawn(station,self,car.to_global(start),false,station.serial_next())
 		station.officers.append(agent)
 		crew += 1
 		agent.last = objective
 		var person := agent.actor
 		person.position = car.to_global(start)
+		person.rotation.y = car.rotation.y + (PI if i>=2 else -side*PI/2)
+		person.rig.hips.position.y = .44
+		for leg: Node3D in person.rig.legs: leg.rotation.x = 1.28
 		person.collision_layer = 0
 		person.set_physics_process(false)
 		Art.uniform(person)
+		if i==2 or i==3: agent.shield = Art.shield(person)
 		person.health.helmet = RULES.helmet_hits
 		var gun := load("res://resources/weapons/rifle.tres").duplicate() as WeaponData
 		gun.damage = 14
@@ -155,7 +166,9 @@ func unload() -> void:
 		var tween := person.create_tween()
 		tween.tween_interval(.4+maxi(0,i-1)*.46)
 		tween.tween_property(person,"position",car.to_global(step),.41)
-		tween.tween_property(person,"position",car.to_global(end),.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		for leg: Node3D in person.rig.legs: tween.parallel().tween_property(leg,"rotation:x",.2,.41)
+		tween.tween_property(person.rig.hips,"position:y",.9,.42)
+		tween.parallel().tween_property(person,"position",car.to_global(end),.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tween.tween_callback(_land.bind(person))
 
 func _land(person: StreetActor) -> void:
@@ -163,4 +176,4 @@ func _land(person: StreetActor) -> void:
 	person.collision_layer = 2
 	person.set_physics_process(true)
 	for civilian: StreetActor in get_tree().get_nodes_in_group("street"):
-		if not civilian.armed and civilian.position.distance_to(person.position)<12: civilian.threatened(person.position)
+		if not civilian.armed and civilian.position.distance_to(person.position)<12: civilian.panic(person.position,false)

@@ -49,6 +49,7 @@ func tick(delta: float) -> void:
 
 
 func apply_damage(part: Part, info: DamageInfo) -> void:
+	info.absorbed = false
 	if state != State.DEAD:
 		var amount: float = info.amount * _multiplier(part)
 		if blocking and info.kind=="punch": amount *= .2

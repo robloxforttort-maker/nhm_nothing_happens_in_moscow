@@ -102,6 +102,10 @@ func crime(place: Vector3, kind: String, victim: String) -> void:
 		else: actor.panic(place,roll>=RULES.panic and roll<RULES.panic+RULES.freeze_chance)
 
 func call_from(best: StreetActor, place: Vector3, kind: String, victim: String) -> bool:
+	var nearby := 0
+	for active: WitnessReport in reports:
+		if active.details.place.distance_to(place)<36: nearby += 1
+	if nearby>=RULES.caller_limit: return false
 	var booth := Vector3.INF
 	var nearest := 38.
 	for point: Vector3 in phones:
@@ -221,8 +225,11 @@ func deploy(unit: RoadCar, traffic_stop := false) -> void:
 	unit.damage.occupant.collision_layer = 0
 	if unit.damage.state>=VehicleDamage.Stage.BURNING: return
 	unit.audio.effect("door")
+	# Резервируем места в общем лимите под ожидаемые отделения.
+	var reserved := truck_limit()*RULES.capacity
+	for truck: Carrier in trucks: reserved -= truck.crew
 	for i: int in 2:
-		if headcount()>=RULES.officer_limit: break
+		if headcount()+maxi(0,reserved)>=RULES.officer_limit: break
 		var agent := PatrolOfficer.new()
 		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),traffic_stop,serial_next())
 		agent.last = where
@@ -374,6 +381,19 @@ func truck_limit() -> int:
 func _response(dt: float) -> void:
 	truck_delay -= dt
 	for truck: Carrier in trucks.duplicate():
+		if trucks.size()>truck_limit() and not truck.disabled:
+			if game.traffic.hidden(truck.car.position):
+				var clear := true
+				for agent: PatrolOfficer in officers:
+					if agent.unit==truck and is_instance_valid(agent.actor) and not game.traffic.hidden(agent.actor.position): clear = false
+				if clear:
+					for agent: PatrolOfficer in officers.duplicate():
+						if agent.unit==truck:
+							if is_instance_valid(agent.actor): agent.actor.queue_free()
+							officers.erase(agent)
+					trucks.erase(truck)
+					truck.queue_free()
+			continue
 		truck.advance(dt)
 		if truck.disabled and truck.age>=RULES.replacement and game.traffic.hidden(truck.car.position):
 			for officer: PatrolOfficer in officers:
@@ -386,7 +406,11 @@ func _response(dt: float) -> void:
 	for k: int in 4:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP,(k+trucks.size())*PI*.5)
 		var stop := cross-dir*15+dir.cross(Vector3.UP)*2.
-		for length: float in [54.,88.,123.]:
+		var occupied := false
+		for other: Carrier in trucks:
+			if other.destination.distance_to(stop)<8: occupied = true
+		if occupied: continue
+		for length: float in [54.,88.,123.,151.,187.]:
 			var start := stop-dir*length
 			if maxf(absf(start.x),absf(start.z))>243 or not game.traffic.hidden(start): continue
 			if not game.ride._clear_space(start+Vector3.UP*1.7,Vector3(3,2.5,7),atan2(dir.x,dir.z)): continue

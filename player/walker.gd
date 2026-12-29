@@ -108,10 +108,51 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("fire") or (weapon.data.automatic and Input.is_action_pressed("fire")):
 			weapon.try_fire(camera.global_position,pose.direction(camera),[get_rid(),target.get_rid()])
 
+func discard() -> void:
+	if not weapon or not active: return
+	var prop := RigidBody3D.new()
+	var bounds := BoxShape3D.new()
+	bounds.size = Vector3(.07,.18,.84 if slot==2 else .26)
+	var shape := CollisionShape3D.new()
+	shape.shape = bounds
+	prop.add_child(shape)
+	prop.add_child(weapon.data.model_scene.instantiate())
+	prop.set_meta("slot",slot)
+	prop.set_meta("ammo",weapon.ammo)
+	prop.set_meta("reserve",weapon.reserve)
+	prop.collision_layer = 0
+	prop.collision_mask = 1
+	prop.add_to_group("discarded")
+	get_parent().add_child(prop)
+	prop.global_transform = weapon.global_transform
+	prop.linear_velocity = -basis.z*1.2
+	prop.angular_velocity = basis.z*4
+	var previous := weapon
+	arms.erase(slot)
+	select_slot(0)
+	# Дать уже выпущенным снарядам закончить полёт.
+	previous.create_tween().tween_interval(1.5).finished.connect(previous.queue_free)
+
+func nearby_prop() -> RigidBody3D:
+	for prop: RigidBody3D in get_tree().get_nodes_in_group("discarded"):
+		if prop.is_queued_for_deletion() or arms.has(prop.get_meta("slot")): continue
+		if position.distance_to(prop.position)>1.8: continue
+		var test := PhysicsRayQueryParameters3D.create(camera.global_position,prop.position,1)
+		if get_world_3d().direct_space_state.intersect_ray(test).is_empty(): return prop
+	return null
+
 func assist() -> bool:
 	if is_instance_valid(carried):
 		carried.carried = false
 		carried = null
+		return true
+	var prop := nearby_prop()
+	if prop:
+		var id: int = prop.get_meta("slot")
+		grant(id)
+		arms[id].ammo = prop.get_meta("ammo")
+		arms[id].reserve = prop.get_meta("reserve")
+		prop.queue_free()
 		return true
 	for group: String in ["street","staff","officers"]:
 		for person: StreetActor in get_tree().get_nodes_in_group(group):
@@ -139,6 +180,7 @@ func select_slot(id: int) -> void:
 		weapon.hide()
 		weapon.aiming = false
 		weapon.set_physics_process(false)
+	attention = Attention.new()
 	slot = id
 	weapon = arms.get(id)
 	camera.fov = 76

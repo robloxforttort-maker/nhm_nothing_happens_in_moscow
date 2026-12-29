@@ -18,6 +18,7 @@ func begin(player: CharacterBody3D, lethal: bool) -> void:
 		dead = dead or lethal
 		return
 	dead = lethal
+	if is_instance_valid(player.carried): player.assist()
 	remaining = RULES.fall_time
 	player.active = false
 	body = PedestrianRig.new()

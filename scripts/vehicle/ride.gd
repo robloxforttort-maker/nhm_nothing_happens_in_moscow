@@ -271,6 +271,7 @@ func _shoot(dt: float) -> void:
 	if not gun or not _room():
 		_lean(false)
 		return
+	gun.set_physics_process(playing)
 	var view := driver.camera
 	gun.blocked = driver.pose.near_wall(view)
 	gun.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not gun.blocked and not gun.reloading

@@ -22,6 +22,8 @@ static func round_part(parent: Node3D, at: Vector3, size: Vector3, color: String
 
 static func uniform(actor: StreetActor) -> void:
 	var rig := actor.rig
+	for badge: Label3D in rig.torso.find_children("*","Label3D",true,false):
+		badge.text = "ОМОН"
 	var cloth := rig.outfit.cloth.duplicate() as ShaderMaterial
 	cloth.set_shader_parameter("urban",true)
 	for part: Node in rig.find_children("*","MeshInstance3D",true,false):
@@ -38,3 +40,24 @@ static func uniform(actor: StreetActor) -> void:
 	ServiceArt.block(rig.head,Vector3(0,.242,-.183),Vector3(.262,.062,.012),"475863").rotation.x = -.44
 	for x: float in [-.14,0.,.14]:
 		ServiceArt.block(rig.torso,Vector3(x,.18,-.207),Vector3(.112,.142,.065),"222628")
+
+# Выносной щит закрывает только свою площадь. За краями работают обычные зоны тела.
+static func shield(actor: StreetActor) -> Area3D:
+	var guard := Area3D.new()
+	guard.collision_layer = 4
+	guard.collision_mask = 0
+	guard.monitoring = false
+	var bounds := BoxShape3D.new()
+	bounds.size = Vector3(.57,1.02,.048)
+	var shape := CollisionShape3D.new()
+	shape.shape = bounds
+	guard.add_child(shape)
+	actor.rig.torso.add_child(guard)
+	actor.ignore.append(guard.get_rid())
+	guard.position = Vector3(-.15,-.02,-.73)
+	ServiceArt.block(guard,Vector3.ZERO,bounds.size,"303438")
+	for x: float in [-.25,.25]:
+		ServiceArt.block(guard,Vector3(x,0,-.032),Vector3(.035,.97,.032),"51575c")
+	ServiceArt.block(guard,Vector3(0,.36,-.032),Vector3(.38,.115,.032),"10191e")
+	ServiceArt.lettering(guard,"ОМОН",Vector3(0,.14,-.04),.0024,PI)
+	return guard

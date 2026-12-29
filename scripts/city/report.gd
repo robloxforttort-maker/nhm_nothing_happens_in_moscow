@@ -5,6 +5,8 @@ var caller: StreetActor
 var phone: Vector3
 var time_left := 0.
 var refuge: Vector3
+var stops: Array[Vector3] = []
+var leg_time := 0.
 var hide_time := .8
 var covered := false
 var details: Dictionary
@@ -37,6 +39,17 @@ func begin(person: StreetActor, booth: Vector3, evidence: Dictionary) -> void:
 			best = dist
 			refuge = vehicle.car.position+evidence.place.direction_to(vehicle.car.position)*2.6
 
+	# Выбираем укрытия вдоль пути. У каждого есть предел времени на обход.
+	var route := caller.position.direction_to(phone)
+	for vehicle: RoadCar in caller.session.player.get_parent().traffic.cars:
+		if not vehicle.parked: continue
+		var point: Vector3 = vehicle.car.position+evidence.place.direction_to(vehicle.car.position)*2.6
+		point.y = .08
+		var along := (point-caller.position).dot(route)
+		if along<4 or along>caller.position.distance_to(phone)-2: continue
+		if point.distance_to(caller.position+route*along)<5: stops.append(point)
+	stops.sort_custom(func(a: Vector3,b: Vector3) -> bool: return a.distance_to(phone)>b.distance_to(phone))
+
 func watched() -> bool:
 	var eye := caller.get_viewport().get_camera_3d()
 	return eye and eye.is_position_in_frustum(caller.position+Vector3.UP) and caller.has_sight(eye.global_position)
@@ -47,6 +60,14 @@ func approach(dt: float) -> void:
 		covered = hide_time<=0
 		walk(caller,refuge,3.,dt)
 		return
+	if not stops.is_empty():
+		leg_time += dt
+		if caller.position.distance_to(stops[0])<1. or leg_time>3.:
+			stops.pop_front()
+			leg_time = 0.
+		else:
+			walk(caller,stops[0],3.38,dt)
+			return
 	if caller.position.distance_to(phone)>1.35:
 		walk(caller,phone,3.38,dt)
 	else:

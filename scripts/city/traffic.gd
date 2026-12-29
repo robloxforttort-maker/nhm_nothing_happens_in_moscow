@@ -105,14 +105,14 @@ func eject(unit: RoadCar, forced: bool) -> void:
 	var actor := CrowdManager.WALKER.instantiate() as StreetActor
 	serial += 1
 	actor.serial = serial
-	actor.position = unit.car.position+unit.car.basis.x*1.55
+	actor.position = unit.car.position-unit.car.basis.x*1.55
 	actor.position.y = .08
 	actor.steering.paths = game.district.paths
 	add_child(actor)
 	actor.threatened(game.player.position)
 	actor._response = 3 if forced and serial%2==0 else 1
 	actor._reaction = 9
-	preload("res://scripts/vehicle/boarding.gd").leave(actor,unit.art,1)
+	preload("res://scripts/vehicle/boarding.gd").leave(actor,unit.art,-1)
 
 func _shot() -> void:
 	for unit: RoadCar in cars:

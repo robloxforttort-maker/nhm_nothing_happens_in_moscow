@@ -185,6 +185,7 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 	if resume and data.is_empty():
 		record("Ошибка чтения сохранения")
 		return
+	for prop: Node in get_tree().get_nodes_in_group("discarded"): prop.queue_free()
 	citizen.restore(data.get("citizen",{}) if resume else {"passport":identity})
 	ride.clear()
 	player.position = data.get("position",Vector3(7.2,0.1,48))
@@ -320,6 +321,8 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode==KEY_X and screen==Screen.PLAY and not ride.seated:
+		player.discard()
 	elif event.physical_keycode==KEY_H and screen==Screen.PLAY:
 		militia.surrender()
 	elif event.physical_keycode==KEY_G and screen in [Screen.PLAY,Screen.PORTAL]:
@@ -389,6 +392,7 @@ func _process(delta: float) -> void:
 		if ride.seated:
 			hud.hint = "E   "+addresses.nearby() if addresses.nearby() else ride.dashboard()
 		elif is_instance_valid(player.carried): hud.hint = "E   Опустить раненого"
+		elif player.nearby_prop(): hud.hint = "E   Подобрать оружие"
 		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
 		elif addresses.nearby():
