@@ -9,7 +9,7 @@ var tires := AudioStreamPlayer3D.new()
 var squeal := AudioStreamPlayer3D.new()
 
 func _ready() -> void:
-	for key: String in ["horn","tick","siren","whistle","radio","door","start","bump","blast","engine","tires","brake"]:
+	for key: String in ["alarm","horn","tick","siren","whistle","radio","door","start","bump","blast","engine","tires","brake"]:
 		if not sounds.has(key):
 			sounds[key] = _sample(key)
 	for loop: AudioStreamPlayer3D in [engine,tires,squeal]:
@@ -64,6 +64,7 @@ static func _sample(key: String) -> AudioStreamWAV:
 			"brake": value = .23*sin(870*a+4*sin(a*13))+noise*.66
 			"horn": value = (.28*sin(a*370)+.25*sin(a*459))*clampf((.45-t)*25,0,1)
 			"tick": value = .35*sin(a*1030)*exp(-21*t)
+			"alarm": value = .42*sin(a*(950 if int(t*6)%2 else 1320))*clampf((1.-t)*20,0,1)
 			"siren": value = .42*sin(a*716+45*sin(a*2))
 			"whistle": value = .33*sin(a*2460+6*sin(a*13))*clampf((.56-t)*20,0,1)
 			"radio": value = noise*(.21+.16*sin(a*19))+.09*sin(a*835)*exp(-19*t)
