@@ -66,5 +66,9 @@ func run() -> void:
 	game.pause()
 	await frames(150)
 	await root.get_node("SoundManager").drain()
+	# При --fixed-fps таймеры ускорены, а аудиопоток освобождает буферы по реальным часам.
+	for tick: int in 12:
+		OS.delay_msec(16)
+		await process_frame
 	print("WINTER PASSED" if failures==0 else "FAILED: %d" % failures)
 	quit(1 if failures else 0)

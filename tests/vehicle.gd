@@ -109,6 +109,10 @@ func run() -> void:
 	game.pause()
 	await frames(155)
 	await root.get_node("SoundManager").drain()
+	# При --fixed-fps таймеры ускорены, а аудиопоток освобождает буферы по реальным часам.
+	for tick: int in 12:
+		OS.delay_msec(16)
+		await process_frame
 	check(ride.car.traction(Vector3(8,0,52))<ride.car.traction(Vector3(2,0,52)),"lower grip in snow")
 	var asphalt := await stop_distance(game.snow,2.0)
 	var winter := await stop_distance(game.snow,7.94)
