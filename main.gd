@@ -118,6 +118,12 @@ func _death() -> void:
 		return
 	# Не перезаписываем последнее сохранение после гибели.
 	playing = false
+	var fall := FallView.new()
+	_show(Screen.DEAD,fall)
+	fall.begin(player,_death_menu)
+
+func _death_menu() -> void:
+	player.camera.make_current()
 	hud = DISPLAY.instantiate() as CombatHUD
 	_show(Screen.DEAD,hud)
 	hud.show_death(home,start)
