@@ -1,6 +1,7 @@
 class_name Walker
 extends CharacterBody3D
 
+var collapse := preload("res://player/collapse.gd").new()
 var camera := Camera3D.new()
 var collider := CollisionShape3D.new()
 var capsule := CapsuleShape3D.new()
@@ -25,6 +26,7 @@ var active := false:
 var sensitivity := 0.002
 
 func _ready() -> void:
+	add_child(collapse)
 	collision_layer = 2
 	collision_mask = 3 | 8
 	capsule.radius = 0.34
@@ -58,7 +60,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.rotation.x = clampf(camera.rotation.x - event.screen_relative.y * sensitivity, -1.53, 1.53)
 
 func _physics_process(delta: float) -> void:
-	if not active:
+	if collapse.body or active: collapse.advance(delta,self)
+	if not active or collapse.body:
 		return
 	var low := Input.is_action_pressed("crouch")
 	if not low and capsule.height < 1.8:

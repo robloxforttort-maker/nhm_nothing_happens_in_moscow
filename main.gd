@@ -113,6 +113,7 @@ func _show(next: Screen, control: Control) -> void:
 	ride.set_playing(session.in_play)
 
 func _clear_crowd() -> void:
+	player.collapse.reset()
 	if addresses:
 		if addresses.inside: player.camera.make_current()
 		addresses.free()
@@ -275,6 +276,7 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if player.collapse.body and screen==Screen.PLAY: return
 	if event.keycode == KEY_ESCAPE:
 		match screen:
 			Screen.PLAY: pause()

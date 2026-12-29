@@ -64,6 +64,7 @@ func think(dt: float) -> void:
 	var drawn := player.weapon != null and player.visible
 	cooldown = maxf(0,cooldown-dt)
 	search += dt
+	if player.collapse.body: return
 	if not drawn:
 		challenged = false
 		immediate = false
@@ -134,7 +135,14 @@ func think(dt: float) -> void:
 			actor.weapon.try_fire(eye,eye.direction_to(predicted),actor.ignore)
 			immediate = false
 			cooldown = randf_range(.85,1.48)
-	elif view and distance<2.3 and not drawn and cooldown<=0:
+	elif view and not drawn and cooldown<=0 and actor.position.distance_to(player.position)<RULES.baton_range and not game.ride.seated and player.collapse.immune<=0:
+		var baton := ServiceArt.block(actor.rig.elbows[1],Vector3(0,-.35,-.18),Vector3(.041,.041,.49),"1a191b")
+		var swing := actor.create_tween()
+		swing.tween_property(actor.rig.hands[1],"rotation:x",2.2,.12)
+		swing.tween_property(actor.rig.hands[1],"rotation:x",.65,.12)
+		swing.tween_callback(baton.queue_free)
+		player.collapse.begin(player,false)
+	elif view and (actor.position.distance_to(player.position)<1.5 or (game.ride.seated and distance<2.8)) and not drawn and cooldown<=0:
 		state = State.ARREST
 		station.arrest()
 	else:

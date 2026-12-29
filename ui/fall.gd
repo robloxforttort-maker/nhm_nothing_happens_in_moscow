@@ -2,13 +2,8 @@ class_name FallView
 extends Control
 
 func begin(player: Walker, done: Callable) -> void:
-	var eye := Camera3D.new()
-	var view := get_viewport().get_camera_3d()
-	add_child(eye)
-	eye.global_transform = view.global_transform
-	eye.near = .03
-	eye.fov = view.fov
-	eye.make_current()
+	player.collapse.begin(player,true)
+	var eye: Camera3D = player.collapse.eye
 	if player.weapon:
 		var dropped := RigidBody3D.new()
 		var col := CollisionShape3D.new()
@@ -34,7 +29,6 @@ func begin(player: Walker, done: Callable) -> void:
 	add_child(fade)
 	fade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var t := create_tween()
-	t.tween_property(eye,"global_position:y",player.global_position.y+.16,.74).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	t.parallel().tween_property(eye,"rotation:z",1.31,.78)
+	t.tween_interval(.78)
 	t.tween_property(fade,"color:a",1.,.63)
 	t.tween_callback(done)
