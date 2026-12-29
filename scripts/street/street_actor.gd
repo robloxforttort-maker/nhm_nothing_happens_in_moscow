@@ -17,6 +17,8 @@ var reduced := false
 var serial := 0
 var steering := StreetSteering.new()
 var recovery := ProneMotion.new()
+var carried := false
+var separate := 0.
 var stagger := 0.
 var attending := 0.0
 var _refuge := Vector3.ZERO
@@ -117,7 +119,8 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 		velocity = Vector3.ZERO
 		if info.source == session.player:
 			session.offence.emit(global_position,"Ранение сотрудника" if job==Occupation.Role.MILITIA else "Ранение","человек %d"%serial)
-			get_tree().call_group("street","witness",self,session.player.global_position)
+			for other: StreetActor in get_tree().get_nodes_in_group("street"):
+				if other.armed: other.witness(self,session.player.global_position)
 	if info.source == session.player:
 		session.hit_confirmed.emit(info.position,_old_hp-health.health,health.health <= 0)
 	_old_hp = health.health
@@ -162,6 +165,17 @@ func _escape(point: Vector3) -> void:
 	_danger = point
 	var away := (global_position-point).slide(Vector3.UP).normalized()
 	_refuge = global_position+away.rotated(Vector3.UP,(serial%7-3)*0.15)*22
+
+func panic(origin: Vector3, freeze: bool) -> void:
+	if rig.fallen or armed or assignment.is_valid(): return
+	_patient = null
+	_escape(origin)
+	_response = 2 if freeze else 1
+	_reaction = 6
+	_fear = 6
+	if _shout<=0:
+		get_node("/root/SoundManager").cry(rig.head.global_position,serial,true)
+		_shout = 6
 
 func threatened(origin: Vector3) -> void:
 	if rig.fallen or not visible:
@@ -213,10 +227,6 @@ func _hear_shot() -> void:
 		return
 	if armed:
 		_alert = maxf(_alert,6)
-	else:
-		_reaction = 5
-		_escape(session.player.global_position)
-		_wait = 0
 
 func witness(victim: StreetActor, source: Vector3) -> void:
 	if rig.fallen or global_position.distance_to(victim.global_position)>25:
@@ -309,7 +319,17 @@ func has_sight(point: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func _physics_process(delta: float) -> void:
+	if separate>0 and not rig.fallen and session.in_play:
+		separate -= delta
+		var other := session.player
+		WitnessReport.walk(self,other.position-other.basis.z*.65,3.,delta)
+		if position.distance_to(other.position)<1.35:
+			other.velocity += position.direction_to(other.position)*4
+			other.move_and_slide()
+			rig.hands[0].rotation.x = 1.3
+		return
 	if rig.fallen:
+		if carried: return
 		_bleed(delta)
 		return
 	if assignment.is_valid():

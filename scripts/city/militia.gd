@@ -39,6 +39,7 @@ func build(owner_game: Node) -> void:
 	level = files.get("level",0)
 	latest_load()
 	game.session.offence.connect(crime)
+	game.session.aim_threat.connect(scatter)
 	game.traffic.incident.connect(crime)
 	game.session.player_fired.connect(shot)
 	for x: int in range(-200,201,100):
@@ -77,29 +78,56 @@ func shot() -> void:
 
 func crime(place: Vector3, kind: String, victim: String) -> void:
 	last_crime = Engine.get_physics_frames()
-	var best: StreetActor
-	var nearest := 40.
-	var score := INF
+	var callers := 0
+	var intervening := 0
+	for officer: PatrolOfficer in officers:
+		if officer.active() and officer.sight(place+Vector3.UP):
+			officer.last = place
+			if kind=="Драка" and officer.sight(game.player.position+Vector3.UP):
+				officer.warning = true
+				officer.seen = true
+				game.record("Милиция! Прекратите драку!   H — сдаться")
 	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
 		if actor.armed or actor.rig.fallen or actor.assignment.is_valid() or actor.employee: continue
 		var distance := actor.position.distance_to(place)
 		var loud := kind in ["Стрельба","Ранение","Ранение сотрудника","Наезд"]
-		if distance>=nearest or (distance>14 or not loud) and not sees(actor,place): continue
-		if victim=="человек %d"%actor.serial or is_instance_valid(actor._patient): continue
-		var priority := distance+(40. if actor.serial%2==0 else 0.)
-		if priority>=score: continue
-		score = priority
-		best = actor
-	if not best: return
-	var booth := phones[0]
-	for p: Vector3 in phones:
-		if best.position.distance_squared_to(p)<best.position.distance_squared_to(booth): booth = p
+		if distance>=36 or (distance>14 or not loud) and not sees(actor,place): continue
+		if victim=="человек %d"%actor.serial: continue
+		var roll := randf()
+		if kind=="Драка" and intervening<RULES.interveners and distance<7:
+			actor.separate = 3.
+			intervening += 1
+		elif roll>=RULES.panic+RULES.freeze_chance and callers<RULES.caller_limit and call_from(actor,place,kind,victim):
+			callers += 1
+		else: actor.panic(place,roll>=RULES.panic and roll<RULES.panic+RULES.freeze_chance)
+
+func call_from(best: StreetActor, place: Vector3, kind: String, victim: String) -> bool:
+	var booth := Vector3.INF
+	var nearest := 38.
+	for point: Vector3 in phones:
+		if best.position.distance_to(point)>=nearest: continue
+		var busy := false
+		for active: WitnessReport in reports:
+			if active.phone==point: busy = true
+		if busy: continue
+		nearest = best.position.distance_to(point)
+		booth = point
+	if not booth.is_finite() or best.assignment.is_valid(): return false
 	var report := WitnessReport.new()
 	var details := evidence(place,kind,victim,sees(best,game.player.position))
 	details.witness = best.serial
 	details.booth = booth
 	report.begin(best,booth,details)
 	reports.append(report)
+	return true
+
+func scatter(target: StreetActor) -> void:
+	var gun: Weapon = game.player.weapon
+	if not gun: return
+	shout("У него автомат!" if gun.data.automatic else "У него пистолет!")
+	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
+		if not actor.armed and not actor.rig.fallen and (actor==target or sees(actor,game.player.position)):
+			actor.panic(game.player.position,false)
 
 func sees(actor: StreetActor, place: Vector3) -> bool:
 	var d := actor.position.direction_to(place)

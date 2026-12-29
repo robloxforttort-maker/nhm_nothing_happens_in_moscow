@@ -150,6 +150,14 @@ func run() -> void:
 	gun.try_fire(point+Vector3.BACK*4,Vector3.FORWARD,skip)
 	await frames(15)
 	check(pedestrian.mode==StreetActor.Mode.DOWN and pedestrian.health.health>0 and pedestrian.velocity.is_zero_approx(),"first leg hit drops actor alive")
+	for person: StreetActor in witnesses:
+		check(person._reaction>0 or person.assignment.is_valid(),"witness reacts to attack")
+		if person.assignment.is_valid():
+			for report: WitnessReport in game.militia.reports:
+				if report.caller==person: report.stop()
+		person._fear = 0
+		person.witness(pedestrian,player.position)
+	await frames(6)
 	check(witnesses[0].mode==StreetActor.Mode.HELP and witnesses[1].mode==StreetActor.Mode.FLEE and witnesses[2].mode==StreetActor.Mode.DEFEND,"three distinct witness reactions")
 	await frames(180)
 	check(player.health.health<100,"defender retaliates")

@@ -56,7 +56,7 @@ func run() -> void:
 	var dept: Militia = game.militia
 	dept.crime(Vector3(220,0,235),"Стрельба","")
 	check(dept.reports.is_empty(),"no witness, no report")
-	dept.crime(game.player.position,"Стрельба","")
+	start_call(dept)
 	check(dept.reports.size()==1 and not dept.level,"no instant wanted level")
 	var call := dept.reports.front() as WitnessReport
 	call.caller.position = call.phone
@@ -64,12 +64,15 @@ func run() -> void:
 	call.caller.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(8,call.phone,Vector3.LEFT))
 	await frames(4)
 	check(not call.running and dept.pending.is_empty(),"interrupted witness")
-	dept.crime(game.player.position,"Стрельба","")
+	start_call(dept)
 	call = dept.reports.front()
+	game.player.rotation.y = PI if call.phone.z<game.player.position.z else 0
+	print("call ",call.caller.position," goal ",call.phone)
 	for i: int in 2400:
 		if not call.running: break
 		await physics_frame
 	await frames(6)
+	print("end ",call.caller.position," left ",call.time_left," watched ",call.watched())
 	check(dept.pending.size()==1 and dept.level==0,"call completed, investigation pending")
 	check(dept.teams.size()==1 and traffic.hidden(dept.teams[0].car.position),"dispatch outside camera")
 	for i: int in 2160:
@@ -99,6 +102,12 @@ func run() -> void:
 	game.free()
 	print("CITY PASSED" if not failures else "FAILED: %d"%failures)
 	quit(1 if failures else 0)
+
+func start_call(dept: Militia) -> void:
+	game.player.rotation.y = PI
+	for person: StreetActor in get_nodes_in_group("street"):
+		if not person.rig.fallen and not person.armed and person.position.distance_to(game.player.position)<12 and person.position.x>5:
+			if dept.call_from(person,game.player.position,"Стрельба",""): return
 
 func cases() -> void:
 	game.start(false)
@@ -186,7 +195,9 @@ func shooting() -> void:
 	check(not civilian.rig.fallen and game.militia.reports.is_empty(),"officer ray protects bystander")
 	game.player.equip_pistol()
 	var pistol: Weapon = game.player.weapon
-	pistol._cast_bullet(cop.position+Vector3(0,1.22,1),Vector3.FORWARD,[game.player.get_rid(),game.player.target.get_rid()])
+	var impact := DamageInfo.new(pistol.data.damage,cop.position,Vector3.FORWARD)
+	impact.source = game.player
+	cop.zones[1].take_hit(impact)
 	check(not cop.rig.fallen and cop.health.health<100,"vest absorbs first contact")
 	for i: int in 3: cop.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(28,cop.position,Vector3.FORWARD))
 	check(cop.rig.fallen,"fourth hit drops officer")

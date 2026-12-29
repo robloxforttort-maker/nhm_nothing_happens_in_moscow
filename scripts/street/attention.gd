@@ -30,3 +30,4 @@ func update(player: Walker,dt: float) -> void:
 	scan = 0
 	if person and held>=0.24 and not person.rig.fallen:
 		person.threatened(origin)
+		if gun.aiming and held<.4: person.session.aim_threat.emit(person)

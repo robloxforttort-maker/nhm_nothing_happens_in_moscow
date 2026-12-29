@@ -9,6 +9,7 @@ var weapon: Weapon
 var attention := Attention.new()
 var snow_speed := 1.0
 var pose := GunPose.new()
+var carried: StreetActor
 var running := false
 var health := HealthComponent.new()
 var target := Hitbox.new()
@@ -72,6 +73,10 @@ func _physics_process(delta: float) -> void:
 	camera.position.y = move_toward(camera.position.y, capsule.height - 0.15, delta * 5)
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var speed := 2.1 if low else (7.2 if Input.is_action_pressed("sprint") else 4.2)
+	if is_instance_valid(carried):
+		speed = 1.65
+		var chest := carried.rig.torso.get_parent() as RigidBody3D
+		chest.linear_velocity = (camera.to_global(Vector3(.26,-.45,-.78))-chest.global_position).limit_length(1.)*12
 	speed *= snow_speed
 	var motion := transform.basis * Vector3(input.x, 0, input.y) * speed
 	velocity.x = motion.x
@@ -94,6 +99,20 @@ func _physics_process(delta: float) -> void:
 			weapon.reload()
 		if Input.is_action_just_pressed("fire"):
 			weapon.try_fire(camera.global_position,pose.direction(camera),[get_rid(),target.get_rid()])
+
+func assist() -> bool:
+	if is_instance_valid(carried):
+		carried.carried = false
+		carried = null
+		return true
+	for group: String in ["street","staff","officers"]:
+		for person: StreetActor in get_tree().get_nodes_in_group(group):
+			if person.mode!=StreetActor.Mode.DOWN or person.rig.hips.global_position.distance_to(position)>2: continue
+			if weapon: return false
+			person.carried = true
+			carried = person
+			return true
+	return false
 
 func equip_pistol() -> void:
 	if weapon:

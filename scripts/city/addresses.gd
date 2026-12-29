@@ -39,7 +39,6 @@ func build(owner_game: Node) -> void:
 	add_child(fixer)
 	fixer.remove_from_group("staff")
 	fixer.add_to_group("contacts")
-	ServiceArt.lettering(fixer,"Решала",Vector3.UP*2.12,.003).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	for i: int in JOBS.size():
 		var sign := ServiceArt.lettering(self,TASKS[i],walkable(JOBS[i])+Vector3.UP*2,.003)
 		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED

@@ -314,6 +314,7 @@ func _input(event: InputEvent) -> void:
 			play()
 		else:
 			var store := Shops.nearby(player.position)
+			if not ride.seated and player.assist(): return
 			if addresses.nearby():
 				addresses.use()
 				return
@@ -363,6 +364,7 @@ func _process(delta: float) -> void:
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if ride.seated:
 			hud.hint = "E   "+addresses.nearby() if addresses.nearby() else ride.dashboard()
+		elif is_instance_valid(player.carried): hud.hint = "E   Опустить раненого"
 		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
 		elif addresses.nearby():
