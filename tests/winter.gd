@@ -53,7 +53,8 @@ func run() -> void:
 	player.position = Vector3(16,0,42.5)
 	player.rotation.y = -PI/2
 	player.camera.rotation.x = -0.06
-	player.equip_pistol()
+	player.grant(1)
+	player.select_slot(1)
 	await frames(4)
 	var worker: StreetActor = game.shift.staff[0]
 	check(game.shift.available(Shops.Store.SECOND_HAND,16),"staff ready")

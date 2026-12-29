@@ -17,6 +17,9 @@ var reduced := false
 var serial := 0
 var steering := StreetSteering.new()
 var recovery := ProneMotion.new()
+var carried := false
+var separate := 0.
+var stagger := 0.
 var attending := 0.0
 var _refuge := Vector3.ZERO
 var zones: Array[Hitbox] = []
@@ -89,10 +92,37 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 	if mode == Mode.DEAD:
 		return
 	var audio := get_node("/root/SoundManager") as ProceduralAudio
+	if info.kind=="punch" and health.health>0:
+		audio.play_at("body",info.position)
+		var dept: Node = session.player.get_parent().militia
+		var who := "человек %d"%serial
+		dept.crime(position,"Драка",who)
+		if job!=Occupation.Role.MILITIA:
+			panic(info.source.position,false)
+			var random := RandomNumberGenerator.new()
+			var choice := random.rand_weighted(preload("res://resources/response.tres").punch_weights)
+			_response = [3,1,2,1][choice]
+			if choice==3: dept.call_from(self,position,"Драка",who)
+		return
+	if info.absorbed:
+		stagger = .38
+		audio.play_at("armor",info.position)
+		if info.source==session.player:
+			session.offence.emit(global_position,"Ранение сотрудника","человек %d"%serial)
+			session.hit_confirmed.emit(info.position,_old_hp-health.health,false)
+		_old_hp = health.health
+		return
 	var armor := armed and part == HealthComponent.Part.TORSO
 	audio.play_at("armor" if armor else ("head" if part == HealthComponent.Part.HEAD else "body"),info.position)
 	if not armor:
 		BloodEffects.spawn_burst(get_parent(),info.position,-info.direction)
+		var mark := BloodEffects.create_wound()
+		var closest := zones[0]
+		for zone: Hitbox in zones:
+			if zone.global_position.distance_to(info.position)<closest.global_position.distance_to(info.position): closest = zone
+		closest.add_child(mark)
+		mark.global_position = info.position
+		mark.scale = Vector3(1.35,1.,.61)
 	if not rig.fallen:
 		if info.source is SedanChassis and info.source.is_in_group("player_car"):
 			session.offence.emit(global_position,"Наезд","человек %d"%serial)
@@ -108,7 +138,8 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 		velocity = Vector3.ZERO
 		if info.source == session.player:
 			session.offence.emit(global_position,"Ранение сотрудника" if job==Occupation.Role.MILITIA else "Ранение","человек %d"%serial)
-			get_tree().call_group("street","witness",self,session.player.global_position)
+			for other: StreetActor in get_tree().get_nodes_in_group("street"):
+				if other.armed: other.witness(self,session.player.global_position)
 	if info.source == session.player:
 		session.hit_confirmed.emit(info.position,_old_hp-health.health,health.health <= 0)
 	_old_hp = health.health
@@ -142,6 +173,8 @@ func _bleed(delta: float) -> void:
 			_drip = 1.3
 			if not is_instance_valid(_pool):
 				_pool = BloodEffects.spawn_puddle(self,rig.hips.global_position)
+			elif _pool.global_position.distance_to(rig.hips.global_position)>.56:
+				_pool = BloodEffects.spawn_puddle(self,rig.hips.global_position)
 			elif _pool.scale.x < 0.85:
 				_pool.scale += Vector3(0.06,0,0.06)
 	else:
@@ -153,6 +186,17 @@ func _escape(point: Vector3) -> void:
 	_danger = point
 	var away := (global_position-point).slide(Vector3.UP).normalized()
 	_refuge = global_position+away.rotated(Vector3.UP,(serial%7-3)*0.15)*22
+
+func panic(origin: Vector3, freeze: bool) -> void:
+	if rig.fallen or armed or assignment.is_valid(): return
+	_patient = null
+	_escape(origin)
+	_response = 2 if freeze else 1
+	_reaction = 6
+	_fear = 6
+	if _shout<=0:
+		get_node("/root/SoundManager").cry(rig.head.global_position,serial,true)
+		_shout = 6
 
 func threatened(origin: Vector3) -> void:
 	if rig.fallen or not visible:
@@ -204,10 +248,6 @@ func _hear_shot() -> void:
 		return
 	if armed:
 		_alert = maxf(_alert,6)
-	else:
-		_reaction = 5
-		_escape(session.player.global_position)
-		_wait = 0
 
 func witness(victim: StreetActor, source: Vector3) -> void:
 	if rig.fallen or global_position.distance_to(victim.global_position)>25:
@@ -273,7 +313,9 @@ func _respond(delta: float) -> void:
 				_cooldown = 1.6
 				_strike = 0.29
 			if _strike>0 and _strike<=delta:
-				session.player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(6,session.player.global_position,heading))
+				var punch := DamageInfo.new(6,session.player.global_position,heading)
+				punch.kind = "punch"
+				session.player.health.apply_damage(HealthComponent.Part.TORSO,punch)
 	_strike = maxf(0,_strike-delta)
 	if mode==Mode.FLEE and global_position.distance_to(_refuge)<1.6:
 		speed = 0
@@ -300,7 +342,17 @@ func has_sight(point: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func _physics_process(delta: float) -> void:
+	if separate>0 and not rig.fallen and session.in_play:
+		separate -= delta
+		var other := session.player
+		WitnessReport.walk(self,other.position-other.basis.z*.65,3.,delta)
+		if position.distance_to(other.position)<1.35:
+			other.velocity += position.direction_to(other.position)*4
+			other.move_and_slide()
+			rig.hands[0].rotation.x = 1.3
+		return
 	if rig.fallen:
+		if carried: return
 		_bleed(delta)
 		return
 	if assignment.is_valid():

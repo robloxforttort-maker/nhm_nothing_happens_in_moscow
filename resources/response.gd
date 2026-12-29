@@ -1,0 +1,24 @@
+extends Resource
+@export var warning := 2.
+@export var radio_min := 1.
+@export var radio_max := 2.
+@export var tracker_interval := 15.
+@export var pistol_hits := 4
+@export var helmet_hits := 1
+@export var regional := 2
+@export var federal := 4
+@export var capacity := 5
+@export var replacement := 60.
+@export var officer_limit := 28
+@export var car_limit := 6
+@export var baton_range := 1.5
+@export var fall_time := 4.
+@export var immunity := 3.
+@export var panic := .70
+@export var freeze_chance := .15
+@export var punch_weights := PackedFloat32Array([.25,.25,.25,.25])
+@export var caller_limit := 2
+@export var interveners := 2
+@export var wheel_scale := .30
+@export var combo := 3
+@export var flight_speed := 130.

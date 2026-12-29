@@ -19,7 +19,6 @@ var damage := 0.0
 var hit := 0.0
 var recoil := 0.0
 var message := 0.0
-var labels: Array[StreetActor] = []
 var _refresh := 0.0
 var card := Widgets.style(PANEL,0)
 
@@ -53,35 +52,9 @@ func _confirm(point: Vector3, amount: float, killed: bool) -> void:
 	hit = 1.0
 	if killed:
 		message = 1.7
-	if player.camera.is_position_behind(point):
-		return
-	var number := Widgets.label(self,str(roundi(amount)),26,ORANGE if killed else Color.WHITE)
-	number.add_theme_font_override("font",FONT)
-	number.add_theme_constant_override("outline_size",5)
-	number.position = player.camera.unproject_position(point)+Vector2(15,-44)
-	var tween := create_tween().set_parallel()
-	tween.tween_property(number,"position",number.position+Vector2(21,-49),0.77)
-	tween.tween_property(number,"modulate:a",0.0,0.48).set_delay(0.29)
-	tween.chain().tween_callback(number.queue_free)
 
 func _physics_process(delta: float) -> void:
 	notice_time = maxf(0,notice_time-delta)
-	_refresh -= delta
-	if _refresh > 0:
-		return
-	_refresh = 0.14
-	labels.clear()
-	# Не выдаём позиции за стенами, проверяем только ближайшие метки в кадре.
-	var cam := player.camera
-	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
-		var point := actor.global_position + Vector3.UP*1.9
-		if actor.rig.fallen or not player.visible or not player.weapon or cam.global_position.distance_squared_to(point)>12*12:
-			continue
-		if not cam.is_position_in_frustum(point):
-			continue
-		var ray := PhysicsRayQueryParameters3D.create(cam.global_position,point,3,[player.get_rid(),actor.get_rid()])
-		if cam.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
-			labels.append(actor)
 
 func _process(delta: float) -> void:
 	damage = move_toward(damage,0,delta*1.8)
@@ -106,20 +79,6 @@ func _draw() -> void:
 		var tint := ORANGE
 		tint.a = minf(1,notice_time*2)
 		_text(Vector2(29,95),notice,18,tint)
-	var occupied: Array[Rect2] = []
-	for actor: StreetActor in labels:
-		if not is_instance_valid(actor) or actor.rig.fallen or player.camera.is_position_behind(actor.global_position):
-			continue
-		var at := player.camera.unproject_position(actor.global_position+Vector3.UP*2.08)
-		var area := Rect2(at-Vector2(40,6),Vector2(80,12))
-		# Каждое смещение поднимает подпись на одну строку.
-		while occupied.any(func(other: Rect2) -> bool: return area.intersects(other)):
-			area.position.y -= 13
-		occupied.append(area)
-		at.y = area.position.y+6
-		var color := DANGER if actor.armed else ICE
-		draw_rect(Rect2(at-Vector2(36,1),Vector2(72,6)),PANEL)
-		draw_rect(Rect2(at-Vector2(35,0),Vector2(70*actor.health.health/actor.health.max_health,4)),color)
 	var width := FONT.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
 	draw_style_box(card,Rect2(26,24,width+47,45))
 	draw_rect(Rect2(26,31,4,31),ORANGE)
@@ -153,9 +112,9 @@ func _draw_weapon(mid: Vector2, gun: Weapon) -> void:
 		draw_rect(Rect2(top-Vector2(2.5,0),Vector2(5,19)),ORANGE)
 	_text(origin+Vector2(58,43),"%02d" % gun.ammo,34,DANGER if gun.ammo<=3 else Color.WHITE)
 	_text(origin+Vector2(101,42),"/ %02d" % gun.reserve,21,DIM)
-	_text(origin+Vector2(161,40),"ПИСТОЛЕТ",16,ORANGE)
+	_text(origin+Vector2(161,40),"АВТОМАТ" if gun.data.automatic else "ПИСТОЛЕТ",16,ORANGE)
 	for i: int in gun.data.magazine_size:
-		draw_rect(Rect2(origin+Vector2(16+i*18.6,54),Vector2(15,4)),ORANGE if i<gun.ammo else Color("425368"))
+		draw_rect(Rect2(origin+Vector2(16+i*222./gun.data.magazine_size,54),Vector2(188./gun.data.magazine_size,4)),ORANGE if i<gun.ammo else Color("425368"))
 	if gun.blocked:
 		_text(mid+Vector2(0,57),"Бег" if player.running else "Препятствие",16,DIM,true)
 		return

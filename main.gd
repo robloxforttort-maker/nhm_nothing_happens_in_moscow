@@ -26,6 +26,7 @@ var prefs := Preferences.new()
 var ui := CanvasLayer.new()
 var screen := Screen.HOME
 var page: Control
+var wheel: Control
 var hud: CombatHUD
 var playing := false
 var history := PackedStringArray()
@@ -94,6 +95,7 @@ func reload_district() -> void:
 	record("Район загружен • seed %d" % District.SEED)
 
 func _show(next: Screen, control: Control) -> void:
+	if wheel: close_wheel(false)
 	if page:
 		ui.remove_child(page)
 		page.queue_free()
@@ -113,6 +115,7 @@ func _show(next: Screen, control: Control) -> void:
 	ride.set_playing(session.in_play)
 
 func _clear_crowd() -> void:
+	player.collapse.reset()
 	if addresses:
 		if addresses.inside: player.camera.make_current()
 		addresses.free()
@@ -182,6 +185,7 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 	if resume and data.is_empty():
 		record("Ошибка чтения сохранения")
 		return
+	for prop: Node in get_tree().get_nodes_in_group("discarded"): prop.queue_free()
 	citizen.restore(data.get("citizen",{}) if resume else {"passport":identity})
 	ride.clear()
 	player.position = data.get("position",Vector3(7.2,0.1,48))
@@ -199,8 +203,11 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 	wallet.restore(data.get("rubles",1250))
 	shops.restore(data.get("stock",{}))
 	player.restore_weapon(data.get("ammo",-1))
-	if player.weapon:
-		player.weapon.reserve = data.get("reserve",48)
+	if player.arms.has(1): player.arms[1].reserve = data.get("reserve",48)
+	if data.get("rifle",-1)>=0:
+		player.grant(2)
+		player.arms[2].ammo = data.rifle
+		player.arms[2].reserve = data.rifle_reserve
 	player.health.health = data.get("hp",player.health.max_health)
 	player.health.state = HealthComponent.State.ALIVE
 	_clear_crowd()
@@ -272,9 +279,29 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and screen == Screen.PLAY:
 		pause()
 
+func close_wheel(confirm: bool) -> void:
+	if confirm and not player.collapse.body: player.select_slot(wheel.selection)
+	wheel.free()
+	wheel = null
+
 func _input(event: InputEvent) -> void:
+	if screen==Screen.PLAY:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
+			if event.pressed and not wheel and not ride.boarding and not player.collapse.body and not is_instance_valid(player.carried):
+				wheel = preload("res://ui/wheel.gd").new()
+				wheel.game = self
+				ui.add_child(wheel)
+			elif not event.pressed and wheel: close_wheel(true)
+			get_viewport().set_input_as_handled()
+			return
+		if wheel:
+			wheel.handle(event)
+			get_viewport().set_input_as_handled()
+			return
+		if ride.boarding: return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if player.collapse.body and screen==Screen.PLAY: return
 	if event.keycode == KEY_ESCAPE:
 		match screen:
 			Screen.PLAY: pause()
@@ -294,6 +321,8 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode==KEY_X and screen==Screen.PLAY and not ride.seated:
+		player.discard()
 	elif event.physical_keycode==KEY_H and screen==Screen.PLAY:
 		militia.surrender()
 	elif event.physical_keycode==KEY_G and screen in [Screen.PLAY,Screen.PORTAL]:
@@ -312,6 +341,7 @@ func _input(event: InputEvent) -> void:
 			play()
 		else:
 			var store := Shops.nearby(player.position)
+			if not ride.seated and player.assist(): return
 			if addresses.nearby():
 				addresses.use()
 				return
@@ -360,7 +390,9 @@ func _process(delta: float) -> void:
 		var store := Shops.nearby(player.position)
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if ride.seated:
-			hud.hint = ride.dashboard()
+			hud.hint = "E   "+addresses.nearby() if addresses.nearby() else ride.dashboard()
+		elif is_instance_valid(player.carried): hud.hint = "E   Опустить раненого"
+		elif player.nearby_prop(): hud.hint = "E   Подобрать оружие"
 		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
 		elif addresses.nearby():

@@ -6,6 +6,7 @@ uniform vec3 dyes[9];
 uniform bool distant = false;
 uniform float hem_swing = 0.;
 uniform bool tartan = false;
+uniform bool urban = false;
 varying vec3 local_pos;
 varying float fabric;
 
@@ -43,6 +44,11 @@ void fragment() {
 			pigment *= .54+.46*smoothstep(.025,.043,d);
 			pigment += .091*(1.-smoothstep(.004,.013,abs(d-.081)));
 		}
+	}
+	if (urban && (UV.x == 1. || UV.x == 5.)) {
+		vec2 cell = floor((local_pos.xy + .62*local_pos.zz)*vec2(17.,28.));
+		float band = fract(sin(dot(cell,vec2(31.,57.)))*817.);
+		pigment = band < .32 ? vec3(.17,.24,.33) : (band < .71 ? vec3(.30,.44,.57) : vec3(.48,.6,.71));
 	}
 	ALBEDO = pigment;
 	ROUGHNESS = gloss;

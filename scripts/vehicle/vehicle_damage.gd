@@ -197,4 +197,5 @@ func _blast(health: HealthComponent, point: Vector3) -> void:
 	if amount>0 and health.health>0:
 		var hit := DamageInfo.new(amount,point,global_position.direction_to(point))
 		hit.source = car
+		hit.kind = "blast"
 		health.apply_damage(HealthComponent.Part.TORSO,hit)

@@ -47,7 +47,7 @@ func run() -> void:
 	check(triangles>5000 and triangles<=25000 and low>0 and low<triangles/4,"geometry budget")
 	player.position = Vector3(2.27,.04,48)
 	press(KEY_E)
-	await frames(3)
+	await frames(60)
 	check(ride.seated and not player.active and ride.camera.current and ride.sound.engine.playing,"driver and engine")
 	press(KEY_C)
 	check(ride.chase and ride.camera.position.z>ride.car.position.z,"chase view")
@@ -69,9 +69,12 @@ func run() -> void:
 	Input.action_release("jump")
 	check(ride.car.linear_velocity.length()<.1,"hand brake")
 	press(KEY_E)
-	await frames(3)
+	await frames(14)
+	check(ride.boarding and absf(ride.model.body.get_node("FrontDoorL").rotation.y)>.5,"door swings during exit")
+	await frames(46)
 	check(not ride.seated and player.active and player.camera.current and ride.near_door(),"leave at door")
 	press(KEY_E)
+	await frames(60)
 	check(ride.seated,"re-enter")
 	Input.action_press("move_back")
 	Input.action_press("move_right")
@@ -95,7 +98,7 @@ func run() -> void:
 	game.crowd.set_process(false)
 	player.position = Vector3(2.27,.04,48)
 	press(KEY_E)
-	await frames(10)
+	await frames(60)
 	check(not person.rig.fallen,"stationary car")
 	var obstruction := person.move_and_collide(Vector3.BACK*1.5,true)
 	check(obstruction!=null and obstruction.get_collider()==ride.car,"pedestrian blocked by stationary sedan")
@@ -172,7 +175,8 @@ func damage_checks(game: Node) -> void:
 	var ride: Ride = game.ride
 	var player: Walker = game.player
 	player.position = Vector3(2.27,.04,48)
-	player.equip_pistol()
+	player.grant(1)
+	player.select_slot(1)
 	await frames(5)
 	var gun := player.weapon
 	var skip: Array[RID] = [player.get_rid(),player.target.get_rid()]
@@ -225,7 +229,8 @@ func damage_checks(game: Node) -> void:
 	game.add_child(neighbor)
 	neighbor.spawn(player,game.snow,{"position":Ride.START+Vector3.BACK*5})
 	press(KEY_E)
-	await frames(3)
+	await frames(60)
+	player.select_slot(1)
 	press(KEY_Q)
 	gun = player.weapon
 	var ammo := gun.ammo

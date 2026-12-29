@@ -56,18 +56,16 @@ func build(game: Node, close: Callable) -> void:
 	vehicle.add_child(zones)
 	var gear := Widgets.row(card)
 	Widgets.button(gear,"Выдать пистолет",func() -> void:
-		if player.weapon:
-			game.record("Пистолет уже экипирован")
-		else:
-			player.equip_pistol()
-			game.record("Пистолет выдан")
+		player.grant(1)
+		game.record("Пистолет • удерживайте колесо мыши")
+	)
+	Widgets.button(gear,"Выдать автомат",func() -> void:
+		player.grant(2)
+		game.record("Автомат • удерживайте колесо мыши")
 	)
 	Widgets.button(gear,"Выдать 60 патронов",func() -> void:
-		if player.weapon:
-			player.weapon.reserve += 60
-			game.record("Резерв • %d патронов" % player.weapon.reserve)
-		else:
-			game.record("Сначала выдайте пистолет")
+		if player.arms.is_empty(): game.record("Сначала получите оружие")
+		for gun: Weapon in player.arms.values(): gun.reserve += 60
 	)
 	var cases := Widgets.row(card)
 	Widgets.button(cases,"Свидетель",func() -> void:

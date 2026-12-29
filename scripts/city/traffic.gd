@@ -105,13 +105,14 @@ func eject(unit: RoadCar, forced: bool) -> void:
 	var actor := CrowdManager.WALKER.instantiate() as StreetActor
 	serial += 1
 	actor.serial = serial
-	actor.position = unit.car.position+unit.car.basis.x*1.55
+	actor.position = unit.car.position-unit.car.basis.x*1.55
 	actor.position.y = .08
 	actor.steering.paths = game.district.paths
 	add_child(actor)
 	actor.threatened(game.player.position)
 	actor._response = 3 if forced and serial%2==0 else 1
 	actor._reaction = 9
+	preload("res://scripts/vehicle/boarding.gd").leave(actor,unit.art,-1)
 
 func _shot() -> void:
 	for unit: RoadCar in cars:
@@ -125,7 +126,13 @@ func take(unit: RoadCar) -> void:
 	var data := unit.snapshot()
 	var last: Dictionary = game.ride.snapshot()
 	last.parked = true
-	if not unit.parked: eject(unit,true)
+	if not unit.parked:
+		eject(unit,true)
+		game.player.active = false
+		await get_tree().create_timer(.94).timeout
+		if not is_instance_valid(unit) or not game.session.in_play:
+			transfer = false
+			return
 	var place := unit.car.position
 	var index := cars.find(unit)
 	cars.remove_at(index)
@@ -133,18 +140,9 @@ func take(unit: RoadCar) -> void:
 	var parked_car := add_car(last)
 	cars.pop_back()
 	cars.insert(index,parked_car)
-	data.seated = true
-	var eye := Camera3D.new()
-	add_child(eye)
-	eye.global_transform = game.player.camera.global_transform
+	data.seated = false
 	game.ride.spawn(game.player,game.snow,data)
+	game.ride.transition(true,-1 if game.ride.car.to_local(game.player.position).x<0 else 1,place)
 	incident.emit(place,"Угон",game.ride.plate)
-	parked_car.audio.effect("door")
-	eye.make_current()
-	var t := create_tween()
-	t.tween_property(eye,"global_transform",game.ride.camera.global_transform,.37)
-	t.tween_callback(eye.queue_free)
-	t.tween_callback(func() -> void:
-		transfer = false
-		if game.ride.seated: game.ride.camera.make_current()
-	)
+	await get_tree().create_timer(.94).timeout
+	transfer = false

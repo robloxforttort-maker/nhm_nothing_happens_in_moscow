@@ -31,7 +31,7 @@ func build() -> void:
 	# Replace the first storey of a single residential block. Both doors face west.
 	for z: float in [35.15,50.0,64.85]:
 		city.box(Vector3(18,1.5,z),Vector3(12,3,0.3),Color("b8ae90"),true)
-	city.box(Vector3(23.8,1.5,50),Vector3(0.4,3,30),WOOD,true)
+
 	for index: int in [Shops.Store.SECOND_HAND, Shops.Store.ARMORY]:
 		storefront(Shops.CENTERS[index],index == Shops.Store.ARMORY)
 	for x: int in [-100,0,100]:
@@ -52,6 +52,7 @@ func build() -> void:
 
 func storefront(z: float, armory: bool) -> void:
 	var base := Vector3(12,0,z)
+	interior(z,armory)
 	var paint := TEAL if armory else RED
 	var title := "Б Е Р К У Т    •    ОРУЖИЕ" if armory else "К О М И С С И О Н Н Ы Й"
 	city.box(base+Vector3(5.8,0,0),Vector3(11.6,0.046,14.68),Color("786e5a"))
@@ -104,12 +105,12 @@ func storefront(z: float, armory: bool) -> void:
 	city.box(counter+Vector3(0,1.2,1.65),Vector3(0.47,0.31,0.53),IRON)
 	city.box(counter+Vector3(-0.25,1.26,1.65),Vector3(0.06,0.13,0.42),Color("a1cb88"))
 	lettering(counter+Vector3(-0.57,0.61,0),"БЕРКУТ" if armory else "НАХОДКА",0.007)
-	var sign_pos := base+Vector3(11.52,1.95,0)
+	var sign_pos := base+Vector3(11.52,1.95,-.55)
 	city.box(sign_pos,Vector3(0.15,1.45,4.6),paint)
 	lettering(sign_pos+Vector3(-0.1,0.26,0),"БЕРКУТ" if armory else "НАХОДКА",0.012)
 	lettering(sign_pos+Vector3(-0.1,-0.28,0),"★    МОСКВА    •    1995    ★",0.005,GOLD)
 	for side: int in [-1,1]:
-		var cabinet := base+Vector3(11,0,side*4.3)
+		var cabinet := base+Vector3(11,0,side*5.22)
 		city.box(cabinet+Vector3.UP*1.18,Vector3(0.82,2.36,3.45),IRON,true)
 		for row: int in 3:
 			var shelf := cabinet + Vector3(-0.58,0.65*row+0.5,0)
@@ -157,3 +158,40 @@ func notice(p: Vector3) -> void:
 		lettering(sheet+Vector3(-0.02,0.06,0),["РЕМОНТ","СДАМ","ОБМЕН","КУПЛЮ"][i],0.0024,IRON)
 		for j: int in 5:
 			city.box(sheet+Vector3(-0.017,-0.21,0.1*j-0.2),Vector3(0.01,0.09,0.01),WOOD)
+
+func interior(z: float, armory: bool) -> void:
+	# Rear service door, with an unobstructed passage between the racks.
+	city.box(Vector3(23.8,1.5,z-2.825),Vector3(.4,3,9.35),WOOD,true)
+	city.box(Vector3(23.8,1.5,z+5.425),Vector3(.4,3,4.15),WOOD,true)
+	city.box(Vector3(23.8,2.68,z+2.6),Vector3(.4,.64,1.5),WOOD,true)
+	lettering(Vector3(23.57,2.63,z+2.6),"ВЫХОД",.0045)
+	var titles := ["ОХОТА","СНАРЯЖЕНИЕ","ПОДАРКИ"] if armory else ["МОЛОКО","САХАР","ПОДАРКИ"]
+	for i: int in 3:
+		var p := Vector3(17.82,2.39,z+3.23*(i-1))
+		for side: int in [-1,1]:
+			city.box(p+Vector3(0,.37,side*.78),Vector3(.023,.56,.023),IRON)
+		city.box(p,Vector3(.1,.43,2.47),GOLD)
+		city.box(p-Vector3.RIGHT*.06,Vector3(.035,.39,2.41),TEAL if i%2 else RED)
+		lettering(p-Vector3.RIGHT*.084,titles[i],.0068)
+		for x: float in [14.,16.5,20.6]:
+			city.box(Vector3(x,2.89,p.z),Vector3(.41,.08,2.67),IRON)
+			for dx: float in [-.1,.1]:
+				city.box(Vector3(x+dx,2.835,p.z),Vector3(.068,.062,2.56),PAPER,false,"glow")
+	var glass := ServiceArt.block(city,Vector3(18.36,1.08,z),Vector3(.036,.55,6.08),"ffffff")
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(.58,.84,.85,.25)
+	mat.roughness = .12
+	glass.material_override = mat
+	for y: float in [.8,1.36]:
+		city.box(Vector3(18.36,y,z),Vector3(.11,.065,6.17),GOLD)
+	for k: int in range(-3,4):
+		city.box(Vector3(18.36,1.08,z+k),Vector3(.055,.55,.043),CREAM)
+	for i: int in 27:
+		var pos := Vector3(18.7,1.05,z-2.86+i*.217)
+		var height := .13+.031*(i%4)
+		city.box(pos+Vector3.UP*height*.5,Vector3(.13,height,.139),[RED,TEAL,CREAM,GOLD,IRON][i%5])
+		city.box(pos+Vector3(-.068,height*.64,0),Vector3(.01,.044,.117),PAPER)
+		city.box(pos+Vector3(-.21,.028,0),Vector3(.023,.049,.107),CREAM)
+		if i%3==0:
+			city.box(pos+Vector3(0,height+.028,0),Vector3(.065,.063,.066),GOLD)

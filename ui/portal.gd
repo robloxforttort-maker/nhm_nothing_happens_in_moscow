@@ -77,8 +77,11 @@ func _text(text: String, paper := false) -> void:
 
 func _file() -> void:
 	var person: Citizen = game.citizen
-	var gun: Weapon = game.player.weapon
-	var equipment := "нет" if not gun else "пистолет • %d / %d"%[gun.ammo,gun.reserve]
+	var list := PackedStringArray()
+	for id: int in game.player.arms:
+		var gun: Weapon = game.player.arms[id]
+		list.append(("%s • %d / %d"%["автомат" if id==2 else "пистолет",gun.ammo,gun.reserve]))
+	var equipment := "нет" if list.is_empty() else ", ".join(list)
 	_text("ЛИЧНОЕ ДЕЛО\n\n%s\n\nСредства    %d ₽\nОружие    %s\n\n%s"%[person.identity(),game.wallet.balance,equipment,person.record.get("summary","Правонарушений не зарегистрировано")])
 	if person.record.has("archive"): body.text += "\n\nАРХИВ\n"+str(person.record.archive)
 

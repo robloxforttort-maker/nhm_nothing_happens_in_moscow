@@ -47,19 +47,19 @@ func _buy_pistol() -> void:
 	_refresh()
 
 func _buy_reserve() -> void:
-	if not player.weapon:
-		message.text = "Сначала экипируйте пистолет"
+	if not player.arms.has(1):
+		message.text = "Сначала приобретите пистолет"
 	elif not wallet.spend(60):
 		message.text = "Недостаточно денег"
 	else:
-		player.weapon.reserve += 12
-		message.text = "В запасе %d патронов" % player.weapon.reserve
+		player.arms[1].reserve += 12
+		message.text = "В запасе %d патронов" % player.arms[1].reserve
 	_refresh()
 
 func _refresh() -> void:
 	balance.text = "Баланс   %d ₽" % wallet.balance
 	for id: String in availability:
-		var owned := int(player.weapon != null) if id == "pistol" else 0
+		var owned := int(player.arms.has(1)) if id == "pistol" else 0
 		for i: int in Inventory.SIZE:
 			if bag.slots[i] == id:
 				owned += bag.counts[i]

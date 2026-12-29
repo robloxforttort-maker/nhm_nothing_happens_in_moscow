@@ -1,6 +1,7 @@
 class_name Addresses
 extends Node3D
 
+const GARAGE := Vector3(-8,0,34)
 const DOOR := Vector3(10.6,0,70)
 const CONTACT := Vector3(-7.7,0,56)
 const JOBS := [Vector3(-7.7,0,71),Vector3(8,0,39),Vector3(8,0,59)]
@@ -25,6 +26,10 @@ func build(owner_game: Node) -> void:
 	step = dept.files.get("step",0)
 	archive = dept.files.get("archive","")
 	door = walkable(DOOR)
+	ServiceArt.block(self,GARAGE+Vector3(-1.34,1.45,0),Vector3(.3,2.9,4.5),"435350")
+	for i: int in 10:
+		ServiceArt.block(self,GARAGE+Vector3(-1.15,.14+.25*i,0),Vector3(.09,.21,4.3),"52615b")
+	ServiceArt.lettering(self,"ГАРАЖ  •  АВТОСЕРВИС",GARAGE+Vector3(-1.13,2.65,0),.005,PI/2)
 	ServiceArt.block(self,door+Vector3(1,1.2,0),Vector3(.11,2.42,1.27),"4d3930")
 	ServiceArt.lettering(self,"СНЕЖНАЯ, 5   /   КВ. 17",door+Vector3(.9,2.14,0),.0026,-PI/2)
 	fixer = CrowdManager.WALKER.instantiate() as StreetActor
@@ -34,7 +39,6 @@ func build(owner_game: Node) -> void:
 	add_child(fixer)
 	fixer.remove_from_group("staff")
 	fixer.add_to_group("contacts")
-	ServiceArt.lettering(fixer,"Решала",Vector3.UP*2.12,.003).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	for i: int in JOBS.size():
 		var sign := ServiceArt.lettering(self,TASKS[i],walkable(JOBS[i])+Vector3.UP*2,.003)
 		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -74,6 +78,8 @@ func refresh() -> void:
 	for i: int in markers.size(): markers[i].visible = i==step and dept.level==3 and dept.files.get("jobs",false)
 
 func nearby() -> String:
+	if game.player.position.distance_to(GARAGE)<4.8 and game.ride.car.position.distance_to(GARAGE)<5 and not dept.files.get("removed",[]).has(game.ride.plate):
+		return "Гараж • снять маяк"
 	if game.ride.seated: return ""
 	var p: Vector3 = game.player.position
 	if p.distance_to(door)<2.1: return "Войти в квартиру"
@@ -84,6 +90,12 @@ func nearby() -> String:
 
 func use() -> void:
 	if nearby().is_empty(): return
+	if nearby().begins_with("Гараж"):
+		var removed: Array = dept.files.get("removed",[])
+		removed.append(game.ride.plate)
+		dept.files.removed = removed
+		game.record("Маяк снят в гараже")
+		return
 	if game.player.position.distance_to(door)<2.1:
 		if watched():
 			game.record("Вход виден милиции")
@@ -148,7 +160,7 @@ func rest() -> void:
 
 func wait_hours(amount: float) -> void:
 	if not inside: return
-	if dept.level==1 and not game.player.weapon and dept.description.get("shirt",-1)!=dept.shirt:
+	if dept.level==1 and game.player.arms.is_empty() and dept.description.get("shirt",-1)!=dept.shirt:
 		hours += amount
 		if hours>=24: dept.close_case("Сутки в квартире")
 	elif dept.level==1: hours = 0

@@ -25,7 +25,7 @@ godot --headless --fixed-fps 60 -s tests/run_tests.gd
 | `scripts/combat/health_component.gd` | здоровье, части тела, кровотечение, состояния |
 | `scripts/combat/hitbox.gd` | зона попадания |
 | `scripts/combat/weapon_data.gd` | параметры оружия (ресурс) |
-| `scripts/combat/weapon.gd` | стрельба лучом, магазин, перезарядка |
+| `scripts/combat/weapon.gd` | контакты летящего снаряда, магазин, перезарядка |
 | `scripts/combat/blood_effects.gd` | брызги, раны, лужи |
 | `scripts/npc/npc.gd` | реакция NPC: вздрагивание, хромота, падение |
 | `scripts/player/player.gd` | ввод и камера (минимальный контроллер) |
@@ -43,7 +43,7 @@ godot --headless --fixed-fps 60 -s tests/run_tests.gd
 ## Как добавить оружие
 1. Сделай сцену модели: корень `Node3D`, ствол вдоль `-Z`, без коллизий.
 2. Скопируй `resources/weapons/pistol.tres`, поменяй параметры и `model_scene`.
-3. Выдай игроку: `weapon.equip(load("res://resources/weapons/<name>.tres"))`.
+3. Добавь слот в Walker.grant и ui/wheel.gd. Выдача не должна выбирать слот.
 
 Дробовик: `pellets > 1` и больший `spread_degrees`. Автомат: `automatic = true`.
 В городе запас конечный. На полигоне и у охраны reserve = -1.
@@ -71,3 +71,10 @@ godot --headless --fixed-fps 60 -s tests/run_tests.gd
 - В scripts/city/ находятся RoadCar, RoadSignals, WitnessReport, Militia, PatrolOfficer, TrafficPolice и Addresses. Лимит составляет 12 движущихся гражданских машин, 4 машины ОВД и 2 ГАИ. Не спавните подкрепления в кадре.
 - Сохраняйте причинность событий. Звонок и расследование предшествуют уведомлению. Стрелок определяется по DamageInfo.source. Урон от пули сотрудника не должен записываться игроку. Для патруля используйте последнее наблюдение, а не скрытую позицию цели.
 - В systems/citizen.gd хранятся документ, дело и сообщения. Ключи citizen и traffic в SaveGame необязательны для совместимости. Для проверки запускайте bash tests/check.sh с Godot 4.4.1. tests/city.gd входит также в проверку экспортированного пакета Windows. Для отдельного запуска используйте чистый XDG_DATA_HOME, тест перезаписывает игровой слот.
+
+## Патрули и боевые события
+
+* Правила и лимиты находятся в resources/response.tres. Проверки решения сотрудника в scripts/city/officer.gd и контакта в scripts/combat/weapon.gd дополняют друг друга. Убранное оружие и кулаки исключают стрельбу милиции. Учитывайте прохожих и других сотрудников на траектории.
+* Владение хранится в Walker.arms. Walker.weapon указывает только на выбранное оружие. Используйте grant для выдачи. Выбор выполняет колесо. Сохраняйте совместимость с прежними ammo и reserve.
+* scripts/combat/flight.gd проверяет по одному отрезку за физический кадр. В тестах учитывайте задержку попадания. Игровая скорость в колесе отличается от обычной.
+* Новые проверки находятся в tests/response.gd. Связанные сценарии есть в tests/city.gd и tests/vehicle.gd. Перед публикацией запускайте весь tests/check.sh. Кадры и ручная проверка описаны в docs/response/README.md.

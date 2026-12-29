@@ -1,6 +1,6 @@
 class_name WeaponData
 extends Resource
-## Configuration of one hitscan weapon. A new gun is a new .tres file.
+## Configuration of one projectile weapon. A new gun is a new .tres file.
 
 @export var display_name: String = "Weapon"
 @export var damage: float = 25.0

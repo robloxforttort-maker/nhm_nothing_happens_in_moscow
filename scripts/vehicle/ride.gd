@@ -13,6 +13,7 @@ var debug_zones := false
 var mirror: RearView
 var sound: MotorAudio
 var camera := Camera3D.new()
+var boarding := false
 var seated := false
 var chase := false
 var playing := false
@@ -29,6 +30,7 @@ func _ready() -> void:
 	add_child(camera)
 
 func clear() -> void:
+	boarding = false
 	if car:
 		_seat(false)
 		car.free()
@@ -158,15 +160,41 @@ func relocate() -> bool:
 				return true
 	return false
 
+func transition(enter: bool, side: int, point: Vector3) -> void:
+	if leaning: _lean(false)
+	boarding = true
+	driver.active = false
+	var eye := Camera3D.new()
+	car.add_child(eye)
+	eye.global_transform = get_viewport().get_camera_3d().global_transform
+	eye.make_current()
+	sound.effect("door")
+	var end := car.to_global(Vector3(-.34,.79,.08)) if enter else point+Vector3.UP*1.65
+	var base := car.to_global(Vector3(0,-car.spec.ride_height,0)) if enter else point
+	var step := car.create_tween().set_trans(Tween.TRANS_SINE)
+	step.tween_interval(.16)
+	step.tween_property(eye,"global_position",car.to_global(Vector3(1.05*side,.89,.08)),.21)
+	step.tween_property(eye,"global_position",end,.31)
+	step.parallel().tween_property(driver,"position",base,.31)
+	var motion := preload("res://scripts/vehicle/boarding.gd").door(model,side)
+	motion.tween_callback(func() -> void:
+		boarding = false
+		eye.queue_free()
+		if driver.health.health<=0 or driver.collapse.body: return
+		if not enter:
+			driver.rotation.y = car.rotation.y+side*PI/2
+			driver.camera.rotation.x = -.19
+		_seat(enter)
+		sound.effect("start" if enter else "door"))
+
 func interact() -> String:
+	if boarding or is_instance_valid(driver.carried): return ""
 	if not seated:
 		if damage.state>=VehicleDamage.Stage.BURNING:
 			return "Седан уничтожен"
 		if near_door():
 			_look = Vector2.ZERO
-			_seat(true)
-			sound.effect("door")
-			sound.effect("start")
+			transition(true,-1 if car.to_local(driver.position).x<0 else 1,car.position)
 		return ""
 	if car.linear_velocity.length()>.7:
 		return "Сначала остановитесь"
@@ -177,11 +205,7 @@ func interact() -> String:
 		if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 			continue
 		if _clear_space(point+Vector3.UP*.91,Vector3(.75,1.8,.75),0,[driver.get_rid()]):
-			driver.position = point
-			driver.rotation.y = car.rotation.y+side*PI/2
-			driver.camera.rotation.x = -.19
-			_seat(false)
-			sound.effect("door")
+			transition(false,side,point)
 			return ""
 	return "Двери заблокированы"
 
@@ -247,6 +271,7 @@ func _shoot(dt: float) -> void:
 	if not gun or not _room():
 		_lean(false)
 		return
+	gun.set_physics_process(playing)
 	var view := driver.camera
 	gun.blocked = driver.pose.near_wall(view)
 	gun.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not gun.blocked and not gun.reloading
@@ -257,7 +282,7 @@ func _shoot(dt: float) -> void:
 	driver.attention.update(driver,dt)
 	if Input.is_action_just_pressed("reload"):
 		gun.reload()
-	if Input.is_action_just_pressed("fire"):
+	if not driver.choosing and (Input.is_action_just_pressed("fire") or (gun.data.automatic and Input.is_action_pressed("fire"))):
 		if gun.try_fire(view.global_position,driver.pose.direction(view),[driver.get_rid(),driver.target.get_rid(),damage.occupant.get_rid()]):
 			_look.y = minf(.42,_look.y+.021)
 
@@ -296,7 +321,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if playing or (damage.state==VehicleDamage.Stage.BURNING and driver.health.health<=0):
 		damage.advance(dt)
-	if not seated or not playing or damage.state>=VehicleDamage.Stage.BURNING:
+	if boarding or not seated or not playing or damage.state>=VehicleDamage.Stage.BURNING:
 		return
 	var pedal := Input.get_axis("move_back","move_forward")
 	var turn := Input.get_axis("move_right","move_left")

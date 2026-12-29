@@ -7,12 +7,21 @@ var game: Node
 var gai := TrafficPolice.new()
 var reports: Array[WitnessReport] = []
 var phones: Array[Vector3] = []
+const Carrier := preload("res://scripts/city/carrier.gd")
+var trucks: Array[Carrier] = []
+var next_id := 100
+var truck_delay := 0.
 var teams: Array[RoadCar] = []
 var officers: Array[PatrolOfficer] = []
 var files: Dictionary
 var pending: Array
 var level := 0
 var spotted := false
+const RULES := preload("res://resources/response.tres")
+var radio_delay := 0.
+var radio_point := Vector3.INF
+var ping := 0.
+var patrol_refresh := 0.
 var responding := false
 var retry := 0.
 var shirt := 0
@@ -30,6 +39,7 @@ func build(owner_game: Node) -> void:
 	level = files.get("level",0)
 	latest_load()
 	game.session.offence.connect(crime)
+	game.session.aim_threat.connect(scatter)
 	game.traffic.incident.connect(crime)
 	game.session.player_fired.connect(shot)
 	for x: int in range(-200,201,100):
@@ -59,35 +69,69 @@ func shout(words: String) -> void:
 func shot() -> void:
 	for officer: PatrolOfficer in officers:
 		if officer.active() and officer.sight(game.player.position+Vector3.UP):
-			officer.attack = 12.
+			officer.immediate = true
+		elif officer.active() and officer.actor.position.distance_to(game.player.position)<24:
+			officer.last = game.player.position
+			officer.search = 0
 	if last_crime!=Engine.get_physics_frames():
 		crime(game.player.position,"Стрельба","")
 
 func crime(place: Vector3, kind: String, victim: String) -> void:
 	last_crime = Engine.get_physics_frames()
-	var best: StreetActor
-	var nearest := 40.
-	var score := INF
+	var callers := 0
+	var intervening := 0
+	for officer: PatrolOfficer in officers:
+		if officer.active() and officer.sight(place+Vector3.UP):
+			officer.last = place
+			if kind=="Драка" and officer.sight(game.player.position+Vector3.UP):
+				officer.warning = true
+				officer.seen = true
+				game.record("Милиция! Прекратите драку!   H — сдаться")
 	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
 		if actor.armed or actor.rig.fallen or actor.assignment.is_valid() or actor.employee: continue
 		var distance := actor.position.distance_to(place)
 		var loud := kind in ["Стрельба","Ранение","Ранение сотрудника","Наезд"]
-		if distance>=nearest or (distance>14 or not loud) and not sees(actor,place): continue
-		if victim=="человек %d"%actor.serial or is_instance_valid(actor._patient): continue
-		var priority := distance+(40. if actor.serial%2==0 else 0.)
-		if priority>=score: continue
-		score = priority
-		best = actor
-	if not best: return
-	var booth := phones[0]
-	for p: Vector3 in phones:
-		if best.position.distance_squared_to(p)<best.position.distance_squared_to(booth): booth = p
+		if distance>=36 or (distance>14 or not loud) and not sees(actor,place): continue
+		if victim=="человек %d"%actor.serial: continue
+		var roll := randf()
+		if kind=="Драка" and intervening<RULES.interveners and distance<7:
+			actor.separate = 3.
+			intervening += 1
+		elif roll>=RULES.panic+RULES.freeze_chance and callers<RULES.caller_limit and call_from(actor,place,kind,victim):
+			callers += 1
+		else: actor.panic(place,roll>=RULES.panic and roll<RULES.panic+RULES.freeze_chance)
+
+func call_from(best: StreetActor, place: Vector3, kind: String, victim: String) -> bool:
+	var nearby := 0
+	for active: WitnessReport in reports:
+		if active.details.place.distance_to(place)<36: nearby += 1
+	if nearby>=RULES.caller_limit: return false
+	var booth := Vector3.INF
+	var nearest := 38.
+	for point: Vector3 in phones:
+		if best.position.distance_to(point)>=nearest: continue
+		var busy := false
+		for active: WitnessReport in reports:
+			if active.phone==point: busy = true
+		if busy: continue
+		nearest = best.position.distance_to(point)
+		booth = point
+	if not booth.is_finite() or best.assignment.is_valid(): return false
 	var report := WitnessReport.new()
 	var details := evidence(place,kind,victim,sees(best,game.player.position))
 	details.witness = best.serial
 	details.booth = booth
 	report.begin(best,booth,details)
 	reports.append(report)
+	return true
+
+func scatter(target: StreetActor) -> void:
+	var gun: Weapon = game.player.weapon
+	if not gun: return
+	shout("У него автомат!" if gun.data.automatic else "У него пистолет!")
+	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
+		if not actor.armed and not actor.rig.fallen and (actor==target or sees(actor,game.player.position)):
+			actor.panic(game.player.position,false)
 
 func sees(actor: StreetActor, place: Vector3) -> bool:
 	var d := actor.position.direction_to(place)
@@ -104,6 +148,8 @@ func _physics_process(dt: float) -> void:
 	if not game.session.in_play: return
 	spotted = false
 	gai.tick(dt)
+	_communications(dt)
+	_response(dt)
 	for report: WitnessReport in reports.duplicate():
 		if report.update(dt):
 			pending.append(report.details)
@@ -142,7 +188,7 @@ func available(place: Vector3) -> PatrolOfficer:
 	return null
 
 func dispatch(place: Vector3, inspect_scene: bool) -> bool:
-	if teams.size()>=4: return false
+	if teams.size()>=mini(4,RULES.car_limit-gai.units.size()): return false
 	var cross := RoadSignals.crossing(place)
 	var axis := Vector3.FORWARD if absf(place.x-cross.x)<absf(place.z-cross.z) else Vector3.RIGHT
 	for distance: float in [49.,68.,93.,122.]:
@@ -179,9 +225,13 @@ func deploy(unit: RoadCar, traffic_stop := false) -> void:
 	unit.damage.occupant.collision_layer = 0
 	if unit.damage.state>=VehicleDamage.Stage.BURNING: return
 	unit.audio.effect("door")
+	# Резервируем места в общем лимите под ожидаемые отделения.
+	var reserved := truck_limit()*RULES.capacity
+	for truck: Carrier in trucks: reserved -= truck.crew
 	for i: int in 2:
+		if headcount()+maxi(0,reserved)>=RULES.officer_limit: break
 		var agent := PatrolOfficer.new()
-		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),traffic_stop,officers.size())
+		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),traffic_stop,serial_next())
 		agent.last = where
 		if traffic_stop: agent.actor.rotation.y = unit.car.rotation.y
 		agent.checking = investigate and i==0 and unit.seat_health.health>0
@@ -189,6 +239,7 @@ func deploy(unit: RoadCar, traffic_stop := false) -> void:
 			agent.actor.queue_free()
 			continue
 		officers.append(agent)
+		preload("res://scripts/vehicle/boarding.gd").leave(agent.actor,unit.art,1 if i else -1)
 
 func inspect(officer: PatrolOfficer, dt: float) -> void:
 	if pending.is_empty():
@@ -243,8 +294,37 @@ func observe(at: Vector3) -> void:
 	spotted = true
 	last_seen = at
 	files.last = at
-	for officer: PatrolOfficer in officers:
-		if officer.active() and not officer.checking: officer.last = at
+	if not radio_point.is_finite():
+		radio_point = at
+		radio_delay = randf_range(RULES.radio_min,RULES.radio_max)
+
+func _communications(dt: float) -> void:
+	radio_delay -= dt
+	ping -= dt
+	patrol_refresh -= dt
+	if level and ping<=0:
+		ping = RULES.tracker_interval
+		if not files.get("removed",[]).has(game.ride.plate):
+			observe(game.ride.car.position)
+	if radio_point.is_finite() and radio_delay<=0:
+		for officer: PatrolOfficer in officers:
+			if officer.active() and not officer.seen and not officer.checking:
+				if officer.last.distance_to(radio_point)>3: officer.search = 0
+				officer.last = radio_point
+		radio_point = Vector3.INF
+	var patrol := gai.mobile
+	if level and not gai.pursuit and not patrol.parked and patrol_refresh<=0:
+		patrol_refresh = 4
+		var cross := RoadSignals.crossing(last_seen)
+		var center := cross+Vector3(50 if cross.x<200 else -50,0,50 if cross.z<200 else -50)
+		var loop := StreetTraffic.circuit(center,true)
+		if patrol.car.position.distance_to(last_seen)>65:
+			loop = TrafficPolice.chase_route(patrol.car.position,last_seen)
+		var best := 0
+		for i: int in loop.size():
+			if patrol.car.position.distance_to(loop[i])<patrol.car.position.distance_to(loop[best]): best = i
+		patrol.route = loop
+		patrol.index = best if loop.size()>3 else 0
 
 func matches(officer: PatrolOfficer, distance: float) -> bool:
 	if not level: return false
@@ -269,6 +349,7 @@ func arrest() -> void:
 
 func close_case(reason: String) -> void:
 	gai.finish()
+	radio_point = Vector3.INF
 	level = 0
 	history.push_front(reason)
 	update_file()
@@ -277,7 +358,64 @@ func close_case(reason: String) -> void:
 	for officer: PatrolOfficer in officers:
 		officer.seen = false
 		officer.attack = 0
+		officer.immediate = false
+		officer.challenged = false
 		officer.warning = false
 
 func post_duty(officer: PatrolOfficer,dt: float) -> bool:
 	return gai.duty(officer,dt)
+
+func headcount() -> int:
+	var total := 0
+	for officer: PatrolOfficer in officers:
+		if is_instance_valid(officer.actor): total += 1
+	return total
+
+func serial_next() -> int:
+	next_id += 1
+	return next_id
+
+func truck_limit() -> int:
+	return mini(4,RULES.federal if level==3 else (RULES.regional if level==2 else 0))
+
+func _response(dt: float) -> void:
+	truck_delay -= dt
+	for truck: Carrier in trucks.duplicate():
+		if trucks.size()>truck_limit() and not truck.disabled:
+			if game.traffic.hidden(truck.car.position):
+				var clear := true
+				for agent: PatrolOfficer in officers:
+					if agent.unit==truck and is_instance_valid(agent.actor) and not game.traffic.hidden(agent.actor.position): clear = false
+				if clear:
+					for agent: PatrolOfficer in officers.duplicate():
+						if agent.unit==truck:
+							if is_instance_valid(agent.actor): agent.actor.queue_free()
+							officers.erase(agent)
+					trucks.erase(truck)
+					truck.queue_free()
+			continue
+		truck.advance(dt)
+		if truck.disabled and truck.age>=RULES.replacement and game.traffic.hidden(truck.car.position):
+			for officer: PatrolOfficer in officers:
+				if officer.unit==truck: officer.unit = gai.units[0]
+			trucks.erase(truck)
+			truck.queue_free()
+	if trucks.size()>=truck_limit() or truck_delay>0: return
+	truck_delay = 1.
+	var cross := RoadSignals.crossing(last_seen)
+	for k: int in 4:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP,(k+trucks.size())*PI*.5)
+		var stop := cross-dir*15+dir.cross(Vector3.UP)*2.
+		var occupied := false
+		for other: Carrier in trucks:
+			if other.destination.distance_to(stop)<8: occupied = true
+		if occupied: continue
+		for length: float in [54.,88.,123.,151.,187.]:
+			var start := stop-dir*length
+			if maxf(absf(start.x),absf(start.z))>243 or not game.traffic.hidden(start): continue
+			if not game.ride._clear_space(start+Vector3.UP*1.7,Vector3(3,2.5,7),atan2(dir.x,dir.z)): continue
+			var truck := Carrier.new()
+			add_child(truck)
+			truck.build(self,start,stop,last_seen)
+			trucks.append(truck)
+			return

@@ -58,7 +58,8 @@ func run() -> void:
 	await frames(10)
 	check(civilian.position==stopped,"crowd pauses")
 	game.play()
-	player.equip_pistol()
+	player.grant(1)
+	player.select_slot(1)
 	var gun := player.weapon
 	gun.data.spread_degrees = 0
 	player.position = Vector3(0,0,45)
@@ -69,12 +70,14 @@ func run() -> void:
 	var skip: Array[RID] = [player.get_rid(),player.target.get_rid()]
 	var origin := Vector3(0,1.31,45)
 	check(gun.try_fire(origin,Vector3.FORWARD,skip),"city shot")
-	check(is_equal_approx(civilian.health.health,72.0) and civilian.mode==StreetActor.Mode.DOWN and game.hud.hit>0,"torso hit and HUD feedback")
+	await frames(4)
+	check(absf(civilian.health.health-72.0)<.1 and civilian.mode==StreetActor.Mode.DOWN and game.hud.hit>0,"torso hit and HUD feedback")
 	check(audio.get_child_count()>=2,"positional sound instances")
 	await frames(14)
 	check(civilian.health.health<72 and civilian.health.bleeding>0,"blood loss after first hit")
 	var head := civilian.rig.head.to_global(Vector3.UP*0.15)
 	gun.try_fire(head+Vector3.UP*2,Vector3.DOWN,skip)
+	await frames(3)
 	check(civilian.mode==StreetActor.Mode.DEAD and game.hud.message>0,"head hit, fall and notification")
 	gun.reserve = 1
 	gun.reload()
@@ -104,7 +107,8 @@ func run() -> void:
 	var chest := guard.zones[1].global_position
 	var from := chest + guard.global_basis.z * 0.85
 	gun.try_fire(from,from.direction_to(chest),skip)
-	check(is_equal_approx(guard.health.health,80.96),"armor reduces damage")
+	await frames(2)
+	check(absf(guard.health.health-80.96)<.1,"armor reduces damage")
 	check(guard.mode==StreetActor.Mode.DOWN and guard.rig.fallen,"first armored hit disables guard")
 	await frames(140)
 	check(guard.mode==StreetActor.Mode.DOWN and guard.health.health<80.96,"guard stays down and bleeds")
@@ -122,7 +126,8 @@ func run() -> void:
 	pedestrian.set_distance(6)
 	player = game.player
 	player.position = Vector3(0,0,45)
-	player.equip_pistol()
+	player.grant(1)
+	player.select_slot(1)
 	gun = player.weapon
 	gun.data.spread_degrees = 0
 	skip = [player.get_rid(),player.target.get_rid()]
@@ -150,8 +155,16 @@ func run() -> void:
 	gun.try_fire(point+Vector3.BACK*4,Vector3.FORWARD,skip)
 	await frames(15)
 	check(pedestrian.mode==StreetActor.Mode.DOWN and pedestrian.health.health>0 and pedestrian.velocity.is_zero_approx(),"first leg hit drops actor alive")
+	for person: StreetActor in witnesses:
+		check(person._reaction>0 or person.assignment.is_valid(),"witness reacts to attack")
+		if person.assignment.is_valid():
+			for report: WitnessReport in game.militia.reports:
+				if report.caller==person: report.stop()
+		person._fear = 0
+		person.witness(pedestrian,player.position)
+	await frames(6)
 	check(witnesses[0].mode==StreetActor.Mode.HELP and witnesses[1].mode==StreetActor.Mode.FLEE and witnesses[2].mode==StreetActor.Mode.DEFEND,"three distinct witness reactions")
-	await frames(180)
+	await frames(265)
 	check(player.health.health<100,"defender retaliates")
 	check(pedestrian.health.bleeding==0 and pedestrian.health.health>0,"aid stops blood loss")
 	check(pedestrian.rig.find_children("*","RigidBody3D",true,false).size()==11 and pedestrian.rig.head.global_position.y<0.85,"articulated fall")

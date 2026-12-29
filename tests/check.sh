@@ -29,3 +29,6 @@ grep -q 'VEHICLE PASSED' "$XDG_DATA_HOME/out.log"
 export XDG_DATA_HOME="$(mktemp -d)"
 check --fixed-fps 60 -s tests/city.gd
 grep -q 'CITY PASSED' "$XDG_DATA_HOME/out.log"
+export XDG_DATA_HOME="$(mktemp -d)"
+check --fixed-fps 60 -s tests/response.gd
+grep -q 'RESPONSE PASSED' "$XDG_DATA_HOME/out.log"

@@ -20,14 +20,17 @@ func _run() -> void:
 	weapon.data.spread_degrees = 0.0
 	var origin := Vector3(0.0, 1.2, 4.0)
 
-	# A real ray through the physics world hits the torso hitbox.
+	# A projectile through the physics world hits the torso hitbox.
 	_check(weapon.try_fire(origin, Vector3.FORWARD), "weapon fires")
-	_check(is_equal_approx(health.health, 72.0), "torso hit deals 28, got %s" % health.health)
+	_check(health.health==100,"projectile has travel time")
+	await _frames(7)
+	_check(absf(health.health-72.0)<.12, "torso hit deals 28, got %s" % health.health)
 	_check(health.bleeding > 0.0, "torso hit causes bleeding")
 	_check(not weapon.try_fire(origin, Vector3.FORWARD), "fire interval is respected")
 	for i: int in 2:
 		await _frames(20)
 		weapon.try_fire(origin, Vector3.FORWARD)
+	await _frames(7)
 	_check(health.state == HealthComponent.State.INCAPACITATED, "3 torso hits incapacitate")
 	_check(weapon.ammo == 9, "ammo is spent")
 	weapon.reload()

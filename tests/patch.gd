@@ -56,10 +56,11 @@ func run() -> void:
 	for button: Button in game.page.find_children("*","Button",true,false):
 		if button.text == "Выдать пистолет":
 			button.pressed.emit()
-	check(player.weapon != null and player.weapon.ammo == 12 and player.weapon.get_child_count()==1,"F10 grants equipped pistol")
+	check(not player.weapon and player.arms.has(1) and not player.arms[1].visible,"F10 grants holstered pistol")
 	for button: Button in game.page.find_children("*","Button",true,false):
 		if button.text=="Выдать 60 патронов":
 			button.pressed.emit()
+	player.select_slot(1)
 	check(player.weapon.reserve==108 and player.weapon.ammo==12,"F10 adds reserve only")
 	press(KEY_F10)
 	check(player.active,"F10 closes developer panel")
@@ -100,24 +101,27 @@ func run() -> void:
 			bag.restore(original)
 		else:
 			game.page._buy_pistol()
-			check(player.weapon and wallet.balance==10 and shops.stock.pistol==0,"armory purchase")
+			check(not player.weapon and player.arms.has(1) and wallet.balance==10 and shops.stock.pistol==0,"armory purchase")
 			game.page._buy_pistol()
 			check(wallet.balance==10,"no duplicate charge")
 			game.page._buy_reserve()
-			check(wallet.balance==10 and player.weapon.reserve==48,"reject unfunded ammo purchase")
+			check(wallet.balance==10 and player.arms[1].reserve==48,"reject unfunded ammo purchase")
 			wallet.credit(60)
 			game.page._buy_reserve()
-			check(wallet.balance==10 and player.weapon.reserve==60,"restock reserve")
+			check(wallet.balance==10 and player.arms[1].reserve==60,"restock reserve")
 		press(KEY_E)
 		check(player.active,"E closes shop")
 	shops.trade("book",true,bag,wallet)
 	check(wallet.balance==10 and shops.stock.book==3,"insufficient funds")
+	player.select_slot(1)
 	player.weapon.ammo = 7
 	player.weapon.reserve = 19
 	player.health.health = 68.0
 	check(game.save(),"patch save")
 	game.start(false)
 	game.start(true)
+	check(not player.weapon,"load holstered")
+	player.select_slot(1)
 	check(player.weapon and player.weapon.ammo==7 and shops.stock.pistol==0,"restore equipment")
 	check(player.weapon.reserve==19 and player.health.health==68,"restore health and reserve")
 	check(wallet.balance==10 and bag.counts[0]==2 and shops.stock.tea==2 and shops.stock.apple==9,"restore trade")

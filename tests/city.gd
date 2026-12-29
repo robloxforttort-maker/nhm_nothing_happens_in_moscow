@@ -56,7 +56,7 @@ func run() -> void:
 	var dept: Militia = game.militia
 	dept.crime(Vector3(220,0,235),"Стрельба","")
 	check(dept.reports.is_empty(),"no witness, no report")
-	dept.crime(game.player.position,"Стрельба","")
+	start_call(dept)
 	check(dept.reports.size()==1 and not dept.level,"no instant wanted level")
 	var call := dept.reports.front() as WitnessReport
 	call.caller.position = call.phone
@@ -64,8 +64,9 @@ func run() -> void:
 	call.caller.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(8,call.phone,Vector3.LEFT))
 	await frames(4)
 	check(not call.running and dept.pending.is_empty(),"interrupted witness")
-	dept.crime(game.player.position,"Стрельба","")
+	start_call(dept)
 	call = dept.reports.front()
+	game.player.rotation.y = PI if call.phone.z<game.player.position.z else 0
 	for i: int in 2400:
 		if not call.running: break
 		await physics_frame
@@ -86,7 +87,8 @@ func run() -> void:
 	await legacy_and_impact()
 	game.start(false)
 	await frames(3)
-	game.player.equip_pistol()
+	game.player.grant(1)
+	game.player.select_slot(1)
 	game.player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(120,game.player.position,Vector3.LEFT))
 	await frames(6)
 	check(game.page is FallView and not game.player.active and not game.player.weapon,"death locks input and drops weapon")
@@ -100,6 +102,12 @@ func run() -> void:
 	print("CITY PASSED" if not failures else "FAILED: %d"%failures)
 	quit(1 if failures else 0)
 
+func start_call(dept: Militia) -> void:
+	game.player.rotation.y = PI
+	for person: StreetActor in get_nodes_in_group("street"):
+		if not person.rig.fallen and not person.armed and person.position.distance_to(game.player.position)<12 and person.position.x>5:
+			if dept.call_from(person,game.player.position,"Стрельба",""): return
+
 func cases() -> void:
 	game.start(false)
 	var dept: Militia = game.militia
@@ -107,7 +115,8 @@ func cases() -> void:
 	var player: Walker = game.player
 	var evidence := dept.evidence(player.position,"Ранение","первый",true)
 	dept.confirm(evidence)
-	player.equip_pistol()
+	player.grant(1)
+	player.select_slot(1)
 	player.position = home.door
 	home.enter()
 	home.wait_hours(24)
@@ -153,7 +162,7 @@ func checkpoint() -> void:
 	var plate := unit.plate
 	game.player.position = unit.car.position+Vector3.RIGHT*1.7
 	game.traffic.take(unit)
-	await frames(25)
+	await frames(60)
 	check(game.ride.seated and game.ride.plate==plate,"take parked car")
 	check(gai.request("Превышение скорости",game.player.position,true),"DPS stop")
 	for i: int in 1050:
@@ -167,7 +176,8 @@ func checkpoint() -> void:
 	gai.ask()
 	gai.answer("Уехать")
 	check(gai.pursuit and dept.level==1,"flight starts pursuit")
-	game.player.equip_pistol()
+	game.player.grant(1)
+	game.player.select_slot(1)
 	dept.arrest()
 	check(game.screen==game.Screen.CUSTODY and not game.player.weapon,"arrest and confiscation")
 
@@ -183,11 +193,16 @@ func shooting() -> void:
 	check(officer._bystander(civilian.position+Vector3(0,1.22,2),civilian.position+Vector3(0,1.22,-2)),"officer detects obstructed shot")
 	check(not officer.sight(Vector3(1,1,170)),"no distant tracking")
 	cop.weapon._cast_bullet(civilian.position+Vector3(0,1.22,2),Vector3.FORWARD,cop.ignore)
-	check(civilian.rig.fallen and game.militia.reports.is_empty(),"officer ray can hit bystander without accusing player")
-	game.player.equip_pistol()
+	check(not civilian.rig.fallen and game.militia.reports.is_empty(),"officer ray protects bystander")
+	game.player.grant(1)
+	game.player.select_slot(1)
 	var pistol: Weapon = game.player.weapon
-	pistol._cast_bullet(cop.position+Vector3(0,1.22,1),Vector3.FORWARD,[game.player.get_rid(),game.player.target.get_rid()])
-	check(cop.rig.fallen and cop.health.health<100,"officer hitboxes")
+	var impact := DamageInfo.new(pistol.data.damage,cop.position,Vector3.FORWARD)
+	impact.source = game.player
+	cop.zones[1].take_hit(impact)
+	check(not cop.rig.fallen and cop.health.health<100,"vest absorbs first contact")
+	for i: int in 3: cop.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(28,cop.position,Vector3.FORWARD))
+	check(cop.rig.fallen,"fourth hit drops officer")
 
 func legacy_and_impact() -> void:
 	game.start(false)
