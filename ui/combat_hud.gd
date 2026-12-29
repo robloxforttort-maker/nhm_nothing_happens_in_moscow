@@ -112,9 +112,9 @@ func _draw_weapon(mid: Vector2, gun: Weapon) -> void:
 		draw_rect(Rect2(top-Vector2(2.5,0),Vector2(5,19)),ORANGE)
 	_text(origin+Vector2(58,43),"%02d" % gun.ammo,34,DANGER if gun.ammo<=3 else Color.WHITE)
 	_text(origin+Vector2(101,42),"/ %02d" % gun.reserve,21,DIM)
-	_text(origin+Vector2(161,40),"ПИСТОЛЕТ",16,ORANGE)
+	_text(origin+Vector2(161,40),"АВТОМАТ" if gun.data.automatic else "ПИСТОЛЕТ",16,ORANGE)
 	for i: int in gun.data.magazine_size:
-		draw_rect(Rect2(origin+Vector2(16+i*18.6,54),Vector2(15,4)),ORANGE if i<gun.ammo else Color("425368"))
+		draw_rect(Rect2(origin+Vector2(16+i*222./gun.data.magazine_size,54),Vector2(188./gun.data.magazine_size,4)),ORANGE if i<gun.ammo else Color("425368"))
 	if gun.blocked:
 		_text(mid+Vector2(0,57),"Бег" if player.running else "Препятствие",16,DIM,true)
 		return

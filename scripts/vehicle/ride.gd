@@ -281,7 +281,7 @@ func _shoot(dt: float) -> void:
 	driver.attention.update(driver,dt)
 	if Input.is_action_just_pressed("reload"):
 		gun.reload()
-	if Input.is_action_just_pressed("fire"):
+	if not driver.choosing and (Input.is_action_just_pressed("fire") or (gun.data.automatic and Input.is_action_pressed("fire"))):
 		if gun.try_fire(view.global_position,driver.pose.direction(view),[driver.get_rid(),driver.target.get_rid(),damage.occupant.get_rid()]):
 			_look.y = minf(.42,_look.y+.021)
 

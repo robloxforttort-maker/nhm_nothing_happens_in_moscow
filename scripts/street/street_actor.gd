@@ -92,6 +92,18 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 	if mode == Mode.DEAD:
 		return
 	var audio := get_node("/root/SoundManager") as ProceduralAudio
+	if info.kind=="punch" and health.health>0:
+		audio.play_at("body",info.position)
+		var dept: Node = session.player.get_parent().militia
+		var who := "человек %d"%serial
+		dept.crime(position,"Драка",who)
+		if job!=Occupation.Role.MILITIA:
+			panic(info.source.position,false)
+			var random := RandomNumberGenerator.new()
+			var choice := random.rand_weighted(preload("res://resources/response.tres").punch_weights)
+			_response = [3,1,2,1][choice]
+			if choice==3: dept.call_from(self,position,"Драка",who)
+		return
 	if info.absorbed:
 		stagger = .38
 		audio.play_at("armor",info.position)
@@ -104,6 +116,13 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 	audio.play_at("armor" if armor else ("head" if part == HealthComponent.Part.HEAD else "body"),info.position)
 	if not armor:
 		BloodEffects.spawn_burst(get_parent(),info.position,-info.direction)
+		var mark := BloodEffects.create_wound()
+		var closest := zones[0]
+		for zone: Hitbox in zones:
+			if zone.global_position.distance_to(info.position)<closest.global_position.distance_to(info.position): closest = zone
+		closest.add_child(mark)
+		mark.global_position = info.position
+		mark.scale = Vector3(1.35,1.,.61)
 	if not rig.fallen:
 		if info.source is SedanChassis and info.source.is_in_group("player_car"):
 			session.offence.emit(global_position,"Наезд","человек %d"%serial)
@@ -153,6 +172,8 @@ func _bleed(delta: float) -> void:
 		if _drip <= 0:
 			_drip = 1.3
 			if not is_instance_valid(_pool):
+				_pool = BloodEffects.spawn_puddle(self,rig.hips.global_position)
+			elif _pool.global_position.distance_to(rig.hips.global_position)>.56:
 				_pool = BloodEffects.spawn_puddle(self,rig.hips.global_position)
 			elif _pool.scale.x < 0.85:
 				_pool.scale += Vector3(0.06,0,0.06)
@@ -292,7 +313,9 @@ func _respond(delta: float) -> void:
 				_cooldown = 1.6
 				_strike = 0.29
 			if _strike>0 and _strike<=delta:
-				session.player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(6,session.player.global_position,heading))
+				var punch := DamageInfo.new(6,session.player.global_position,heading)
+				punch.kind = "punch"
+				session.player.health.apply_damage(HealthComponent.Part.TORSO,punch)
 	_strike = maxf(0,_strike-delta)
 	if mode==Mode.FLEE and global_position.distance_to(_refuge)<1.6:
 		speed = 0

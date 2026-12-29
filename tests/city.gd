@@ -67,12 +67,10 @@ func run() -> void:
 	start_call(dept)
 	call = dept.reports.front()
 	game.player.rotation.y = PI if call.phone.z<game.player.position.z else 0
-	print("call ",call.caller.position," goal ",call.phone)
 	for i: int in 2400:
 		if not call.running: break
 		await physics_frame
 	await frames(6)
-	print("end ",call.caller.position," left ",call.time_left," watched ",call.watched())
 	check(dept.pending.size()==1 and dept.level==0,"call completed, investigation pending")
 	check(dept.teams.size()==1 and traffic.hidden(dept.teams[0].car.position),"dispatch outside camera")
 	for i: int in 2160:
@@ -89,7 +87,8 @@ func run() -> void:
 	await legacy_and_impact()
 	game.start(false)
 	await frames(3)
-	game.player.equip_pistol()
+	game.player.grant(1)
+	game.player.select_slot(1)
 	game.player.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(120,game.player.position,Vector3.LEFT))
 	await frames(6)
 	check(game.page is FallView and not game.player.active and not game.player.weapon,"death locks input and drops weapon")
@@ -116,7 +115,8 @@ func cases() -> void:
 	var player: Walker = game.player
 	var evidence := dept.evidence(player.position,"Ранение","первый",true)
 	dept.confirm(evidence)
-	player.equip_pistol()
+	player.grant(1)
+	player.select_slot(1)
 	player.position = home.door
 	home.enter()
 	home.wait_hours(24)
@@ -176,7 +176,8 @@ func checkpoint() -> void:
 	gai.ask()
 	gai.answer("Уехать")
 	check(gai.pursuit and dept.level==1,"flight starts pursuit")
-	game.player.equip_pistol()
+	game.player.grant(1)
+	game.player.select_slot(1)
 	dept.arrest()
 	check(game.screen==game.Screen.CUSTODY and not game.player.weapon,"arrest and confiscation")
 
@@ -193,7 +194,8 @@ func shooting() -> void:
 	check(not officer.sight(Vector3(1,1,170)),"no distant tracking")
 	cop.weapon._cast_bullet(civilian.position+Vector3(0,1.22,2),Vector3.FORWARD,cop.ignore)
 	check(not civilian.rig.fallen and game.militia.reports.is_empty(),"officer ray protects bystander")
-	game.player.equip_pistol()
+	game.player.grant(1)
+	game.player.select_slot(1)
 	var pistol: Weapon = game.player.weapon
 	var impact := DamageInfo.new(pistol.data.damage,cop.position,Vector3.FORWARD)
 	impact.source = game.player

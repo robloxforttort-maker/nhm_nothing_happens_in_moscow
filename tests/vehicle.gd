@@ -175,7 +175,8 @@ func damage_checks(game: Node) -> void:
 	var ride: Ride = game.ride
 	var player: Walker = game.player
 	player.position = Vector3(2.27,.04,48)
-	player.equip_pistol()
+	player.grant(1)
+	player.select_slot(1)
 	await frames(5)
 	var gun := player.weapon
 	var skip: Array[RID] = [player.get_rid(),player.target.get_rid()]
@@ -229,6 +230,7 @@ func damage_checks(game: Node) -> void:
 	neighbor.spawn(player,game.snow,{"position":Ride.START+Vector3.BACK*5})
 	press(KEY_E)
 	await frames(60)
+	player.select_slot(1)
 	press(KEY_Q)
 	gun = player.weapon
 	var ammo := gun.ammo

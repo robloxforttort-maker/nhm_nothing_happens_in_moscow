@@ -160,7 +160,7 @@ func rest() -> void:
 
 func wait_hours(amount: float) -> void:
 	if not inside: return
-	if dept.level==1 and not game.player.weapon and dept.description.get("shirt",-1)!=dept.shirt:
+	if dept.level==1 and game.player.arms.is_empty() and dept.description.get("shirt",-1)!=dept.shirt:
 		hours += amount
 		if hours>=24: dept.close_case("Сутки в квартире")
 	elif dept.level==1: hours = 0

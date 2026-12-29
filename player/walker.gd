@@ -6,6 +6,10 @@ var camera := Camera3D.new()
 var collider := CollisionShape3D.new()
 var capsule := CapsuleShape3D.new()
 var weapon: Weapon
+var arms: Dictionary[int,Weapon] = {}
+var choosing := false
+var slot := 0
+var fists := preload("res://player/brawl.gd").new()
 var attention := Attention.new()
 var snow_speed := 1.0
 var pose := GunPose.new()
@@ -38,6 +42,7 @@ func _ready() -> void:
 	camera.position.y = 1.65
 	camera.fov = 76
 	add_child(camera)
+	camera.add_child(fists)
 	# Тот же приёмник урона, что у НПС. Нижний порог отключает промежуточное падение.
 	health.incapacitation_health = 0
 	health.bleed_per_damage = 0
@@ -53,7 +58,7 @@ func _ready() -> void:
 	get_node("/root/GameManager").register_player(self)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if active and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if active and not choosing and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if weapon and event.alt_pressed and not weapon.blocked:
 			pose.move(event.screen_relative*sensitivity)
 			return
@@ -62,7 +67,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if collapse.body or active: collapse.advance(delta,self)
-	if not active or collapse.body:
+	fists.visible = active and not weapon and not choosing and not collapse.body and not is_instance_valid(carried)
+	fists.update(self,delta)
+	health.blocking = fists.blocking
+	if not active or collapse.body or choosing:
 		return
 	var low := Input.is_action_pressed("crouch")
 	if not low and capsule.height < 1.8:
@@ -97,7 +105,7 @@ func _physics_process(delta: float) -> void:
 		attention.update(self,delta)
 		if Input.is_action_just_pressed("reload"):
 			weapon.reload()
-		if Input.is_action_just_pressed("fire"):
+		if Input.is_action_just_pressed("fire") or (weapon.data.automatic and Input.is_action_pressed("fire")):
 			weapon.try_fire(camera.global_position,pose.direction(camera),[get_rid(),target.get_rid()])
 
 func assist() -> bool:
@@ -114,21 +122,39 @@ func assist() -> bool:
 			return true
 	return false
 
-func equip_pistol() -> void:
+func grant(id: int) -> void:
+	if arms.has(id): return
+	var gun: Weapon = get_node("/root/WeaponManager").pistol(self,camera,Vector3(.215,-.215,-.44),false)
+	if id==2:
+		gun.equip(load("res://resources/weapons/rifle.tres").duplicate())
+		gun.reserve = 90
+	gun.fired.connect(_kick)
+	gun.hide()
+	gun.set_physics_process(false)
+	arms[id] = gun
+
+func select_slot(id: int) -> void:
+	if id!=0 and (not arms.has(id) or is_instance_valid(carried)): return
 	if weapon:
-		return
+		weapon.hide()
+		weapon.aiming = false
+		weapon.set_physics_process(false)
+	slot = id
+	weapon = arms.get(id)
+	camera.fov = 76
 	pose = GunPose.new()
-	weapon = get_node("/root/WeaponManager").pistol(self,camera,Vector3(0.215,-0.215,-0.44),false)
-	weapon.fired.connect(_kick)
+	if weapon:
+		weapon.show()
+		weapon.set_physics_process(active)
 
 func restore_weapon(ammo: int) -> void:
-	if weapon:
-		camera.remove_child(weapon)
-		weapon.queue_free()
-		weapon = null
-	if ammo >= 0:
-		equip_pistol()
-		weapon.ammo = mini(ammo,weapon.data.magazine_size)
+	select_slot(0)
+	for gun: Weapon in arms.values():
+		if is_instance_valid(gun): gun.queue_free()
+	arms.clear()
+	if ammo>=0:
+		grant(1)
+		arms[1].ammo = mini(ammo,arms[1].data.magazine_size)
 
 func _kick() -> void:
 	camera.rotation.x = minf(1.53,camera.rotation.x + (0.009 if weapon.aiming else 0.024))

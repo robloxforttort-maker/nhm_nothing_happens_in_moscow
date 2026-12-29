@@ -26,6 +26,7 @@ var prefs := Preferences.new()
 var ui := CanvasLayer.new()
 var screen := Screen.HOME
 var page: Control
+var wheel: Control
 var hud: CombatHUD
 var playing := false
 var history := PackedStringArray()
@@ -94,6 +95,7 @@ func reload_district() -> void:
 	record("Район загружен • seed %d" % District.SEED)
 
 func _show(next: Screen, control: Control) -> void:
+	if wheel: close_wheel(false)
 	if page:
 		ui.remove_child(page)
 		page.queue_free()
@@ -200,8 +202,11 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 	wallet.restore(data.get("rubles",1250))
 	shops.restore(data.get("stock",{}))
 	player.restore_weapon(data.get("ammo",-1))
-	if player.weapon:
-		player.weapon.reserve = data.get("reserve",48)
+	if player.arms.has(1): player.arms[1].reserve = data.get("reserve",48)
+	if data.get("rifle",-1)>=0:
+		player.grant(2)
+		player.arms[2].ammo = data.rifle
+		player.arms[2].reserve = data.rifle_reserve
 	player.health.health = data.get("hp",player.health.max_health)
 	player.health.state = HealthComponent.State.ALIVE
 	_clear_crowd()
@@ -273,7 +278,26 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and screen == Screen.PLAY:
 		pause()
 
+func close_wheel(confirm: bool) -> void:
+	if confirm and not player.collapse.body: player.select_slot(wheel.selection)
+	wheel.free()
+	wheel = null
+
 func _input(event: InputEvent) -> void:
+	if screen==Screen.PLAY:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
+			if event.pressed and not wheel and not ride.boarding and not player.collapse.body and not is_instance_valid(player.carried):
+				wheel = preload("res://ui/wheel.gd").new()
+				wheel.game = self
+				ui.add_child(wheel)
+			elif not event.pressed and wheel: close_wheel(true)
+			get_viewport().set_input_as_handled()
+			return
+		if wheel:
+			wheel.handle(event)
+			get_viewport().set_input_as_handled()
+			return
+		if ride.boarding: return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if player.collapse.body and screen==Screen.PLAY: return

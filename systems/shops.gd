@@ -51,15 +51,15 @@ func trade(id: String, buy: bool, bag: Inventory, wallet: Wallet) -> String:
 	return ("Куплено • " if buy else "Продано • ") + Inventory.CATALOG[id].title
 
 func purchase_pistol(player: Walker, wallet: Wallet) -> String:
-	if player.weapon:
-		return "Пистолет уже экипирован"
+	if player.arms.has(1):
+		return "Пистолет уже есть"
 	if stock.pistol == 0:
 		return "Товар закончился"
 	if not wallet.spend(PISTOL_PRICE):
 		return "Недостаточно денег"
 	stock.pistol -= 1
-	player.equip_pistol()
-	return "Пистолет экипирован"
+	player.grant(1)
+	return "Пистолет получен • удерживайте колесо мыши"
 
 static func open_at(hour: float) -> bool:
 	return hour>=9 and hour<19
