@@ -45,5 +45,5 @@ func build(game: Node) -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.y = 53
 		b.text = "   " + b.text
-	var foot := Widgets.label(self,"СНЕЖНЫЙ РАЙОН        /        V1.3.1",14,Widgets.MUTED)
+	var foot := Widgets.label(self,"СНЕЖНЫЙ РАЙОН        /        V1.3.2",14,Widgets.MUTED)
 	foot.position = Vector2(82,647)

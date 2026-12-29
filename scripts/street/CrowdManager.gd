@@ -46,14 +46,12 @@ func _ready() -> void:
 			_spawn(Vector3(side*7.1,0,z),Vector3(side*7.9,0,92-z),false,Vector3.ZERO)
 	# Один пакет дальних силуэтов на весь район, обновление около четырёх раз в секунду.
 	var group := MultiMeshInstance3D.new()
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	group.material_override = material
+	group.material_override = RigBatch.distant()
 	group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	far_models.mesh = BoxMesh.new()
+	far_models.mesh = RigBatch.mesh("far")
 	far_models.transform_format = MultiMesh.TRANSFORM_3D
-	far_models.use_colors = true
-	far_models.instance_count = get_child_count()*4
+	far_models.use_custom_data = true
+	far_models.instance_count = get_child_count()
 	group.multimesh = far_models
 	add_child(group)
 	_update_distance()
@@ -113,17 +111,11 @@ func _update_distance() -> void:
 		var distance := actor.global_position.distance_to(session.player.global_position)
 		if actor.rig.detailed.visible or distance >= 130:
 			continue
-		var at := actor.transform
-		_piece(at,Vector3.UP*1.25,Vector3(0.62,0.7,0.36),actor.rig.trim)
-		_piece(at,Vector3.UP*1.8,Vector3(0.29,0.35,0.31),actor.rig.skin)
-		for side: int in [-1,1]:
-			_piece(at,Vector3(side*0.15,0.47,0),Vector3(0.18,0.94,0.21),PedestrianRig.METAL)
+		var height := actor.rig.outfit.height
+		far_models.set_instance_transform(used,actor.transform.scaled_local(Vector3.ONE*height))
+		far_models.set_instance_custom_data(used,actor.rig.trim)
+		used += 1
 	far_models.visible_instance_count = used
-
-func _piece(at: Transform3D, offset: Vector3, size: Vector3, tint: Color) -> void:
-	far_models.set_instance_transform(used,at*Transform3D(Basis.from_scale(size),offset))
-	far_models.set_instance_color(used,tint)
-	used += 1
 
 func snapshot() -> Dictionary:
 	var data := residents.duplicate()
