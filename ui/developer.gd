@@ -36,6 +36,12 @@ func build(game: Node, close: Callable) -> void:
 	check.toggled.connect(func(on: bool) -> void: game.district.wire.visible = on)
 	actions.add_child(check)
 	Widgets.button(actions,"Перезагрузить район",game.reload_district)
+	Widgets.button(actions,"Вызвать седан",func() -> void:
+		if game.ride.relocate():
+			game.record("Седан рядом • "+game.ride.plate+" 77")
+		else:
+			game.record("Выйдите из машины и найдите свободное место")
+	)
 	var gear := Widgets.row(card)
 	Widgets.button(gear,"Выдать пистолет",func() -> void:
 		if player.weapon:
@@ -87,7 +93,7 @@ func _process(delta: float) -> void:
 		WeatherManager.NAMES[root_game.weather.mode],player.position.x,player.position.y,player.position.z]
 	var winter: SnowManager = root_game.snow
 	var weather: WeatherManager = root_game.weather
-	stats.text += "\nСнег %d%%   /   среднее %.1f см   /   +%.1f см в час   /   частиц ≈%d   /   %s   /   %d мкс" % [
-		100*weather.current.y,(winter.mean_factor*winter.depth+winter.mean_bank)*100,winter.rate*100,
+	stats.text += "\nМашин %d   /   Снег %d%%   /   среднее %.1f см   /   +%.1f см в час   /   частиц ≈%d   /   %s   /   %d мкс" % [
+		int(root_game.ride.car!=null),100*weather.current.y,(winter.mean_factor*winter.depth+winter.mean_bank)*100,winter.rate*100,
 		int(weather.flakes.amount*weather.flakes.amount_ratio) if weather.flakes.visible else 0,
 		["Низкое","Среднее","Высокое"][weather.quality],winter.cost_us]

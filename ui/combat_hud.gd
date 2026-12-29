@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	var cam := player.camera
 	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
 		var point := actor.global_position + Vector3.UP*1.9
-		if actor.rig.fallen or not player.weapon or cam.global_position.distance_squared_to(point)>12*12:
+		if actor.rig.fallen or not player.visible or not player.weapon or cam.global_position.distance_squared_to(point)>12*12:
 			continue
 		if not cam.is_position_in_frustum(point):
 			continue
@@ -139,7 +139,7 @@ func _draw() -> void:
 		var pos := base+Vector2(108+13*i,22)
 		draw_rect(Rect2(pos,Vector2(10,14)),Color("495668"))
 		draw_rect(Rect2(pos,Vector2(10*clampf(hp/10-i,0,1),14)),tint)
-	if player.weapon:
+	if player.visible and player.weapon:
 		_draw_weapon(mid,player.weapon)
 	if message>0:
 		_text(mid+Vector2(0,74),"НПС убит",23,ORANGE,true)
