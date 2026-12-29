@@ -68,7 +68,7 @@ jobs:
           if ($app.ExitCode -ne 0 -or !(Select-String -Path $boot -SimpleMatch 'NHM 1.3.2 READY') -or (Select-String -Path $boot -Pattern 'ERROR:|SCRIPT ERROR')) {
             throw "Windows startup failed"
           }
-          foreach ($test in @("patch", "street", "dark", "winter", "vehicle")) {
+          foreach ($test in @("patch", "street", "dark", "winter", "vehicle", "city")) {
             $script = (Resolve-Path "tests/$test.gd").Path.Replace('\','/')
             $log = "$env:RUNNER_TEMP/nhm-$test.log"
             $app = Start-Process -FilePath .\out\NHM.exe -ArgumentList "--headless --fixed-fps 60 --script `"$script`" --log-file `"$log`"" -PassThru -Wait

@@ -68,7 +68,7 @@ func _lod(distant: bool) -> void:
 	for part: Node3D in body.get_children():
 		part.visible = String(part.name).begins_with("Far")==far
 
-func animate(car: SedanChassis, seated: bool, distance: float, dt: float) -> void:
+func animate(car: SedanChassis, seated: bool, distance: float, dt: float, road_speed := -1.) -> void:
 	if far!=(distance> (30 if far else 36)):
 		_lod(not far)
 	if far:
@@ -87,6 +87,7 @@ func animate(car: SedanChassis, seated: bool, distance: float, dt: float) -> voi
 			if glass:
 				glass.set_shader_parameter("inside",inside)
 	var speed := car.linear_velocity.dot(-car.global_basis.z)
+	if road_speed>=0: speed = road_speed
 	body.get_node("Snow").visible = not seated
 	for i: int in 4:
 		sag[i] = move_toward(sag[i],.095 if car.flat(i) else 0.,dt*.16)

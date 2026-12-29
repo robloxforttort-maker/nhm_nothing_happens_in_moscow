@@ -2,7 +2,7 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, FLAT, CONTACT, CHECK, CUSTODY, REGISTER, PORTAL, DOCUMENT }
 
 var district := District.new()
 var shift := ShopShift.new()
@@ -16,7 +16,11 @@ var shops := Shops.new()
 const CROWD := preload("res://scenes/street/StreetSpawner.tscn")
 const DISPLAY := preload("res://ui/HUD.tscn")
 @onready var session: SessionEvents = get_node("/root/GameManager")
+var addresses: Addresses
+var militia: Militia
+var traffic: StreetTraffic
 var crowd: CrowdManager
+var citizen := Citizen.new()
 var bag := Inventory.new()
 var prefs := Preferences.new()
 var ui := CanvasLayer.new()
@@ -82,6 +86,7 @@ func reload_district() -> void:
 	add_child(district)
 	if crowd:
 		crowd.paths = district.paths
+		crowd.signals = district.signals
 		for citizen: StreetActor in get_tree().get_nodes_in_group("street"):
 			citizen.steering.paths = district.paths
 	district.wire.visible = wire_visible
@@ -108,6 +113,16 @@ func _show(next: Screen, control: Control) -> void:
 	ride.set_playing(session.in_play)
 
 func _clear_crowd() -> void:
+	if addresses:
+		if addresses.inside: player.camera.make_current()
+		addresses.free()
+		addresses = null
+	if militia:
+		militia.free()
+		militia = null
+	if traffic:
+		traffic.free()
+		traffic = null
 	if crowd:
 		remove_child(crowd)
 		crowd.queue_free()
@@ -118,9 +133,15 @@ func _death() -> void:
 		return
 	# Не перезаписываем последнее сохранение после гибели.
 	playing = false
+	var fall := FallView.new()
+	_show(Screen.DEAD,fall)
+	fall.begin(player,_death_menu)
+
+func _death_menu() -> void:
+	player.camera.make_current()
 	hud = DISPLAY.instantiate() as CombatHUD
 	_show(Screen.DEAD,hud)
-	hud.show_death(home,start)
+	hud.show_death(home,start,register)
 
 func home() -> void:
 	if playing and not save():
@@ -141,11 +162,27 @@ func home() -> void:
 	_show(Screen.HOME,menu)
 	menu.build(self)
 
-func start(resume: bool) -> void:
+func register() -> void:
+	var form := PassportView.new()
+	_show(Screen.REGISTER,form)
+	form.registration(self)
+
+func portal() -> void:
+	var window := GosPortal.new()
+	_show(Screen.PORTAL,window)
+	window.build(self)
+
+func passport() -> void:
+	var form := PassportView.new()
+	_show(Screen.DOCUMENT,form)
+	form.display(citizen,play)
+
+func start(resume: bool, identity: Dictionary = {}) -> void:
 	var data := SaveGame.read() if resume else {}
 	if resume and data.is_empty():
 		record("Ошибка чтения сохранения")
 		return
+	citizen.restore(data.get("citizen",{}) if resume else {"passport":identity})
 	ride.clear()
 	player.position = data.get("position",Vector3(7.2,0.1,48))
 	player.velocity = Vector3.ZERO
@@ -172,8 +209,18 @@ func start(resume: bool) -> void:
 	crowd.residents = data.get("residents",{})
 	crowd.paths = district.paths
 	crowd.budget.configure(prefs.values.density)
+	crowd.signals = district.signals
 	add_child(crowd)
 	ride.spawn(player,snow,data.get("vehicle",{}))
+	traffic = StreetTraffic.new()
+	add_child(traffic)
+	traffic.build(self,data.get("traffic",[]))
+	militia = Militia.new()
+	add_child(militia)
+	militia.build(self)
+	addresses = Addresses.new()
+	add_child(addresses)
+	addresses.build(self)
 	playing = true
 	autosave = 0
 	record("Продолжение" if resume else "Новая игра")
@@ -183,10 +230,17 @@ func play() -> void:
 	hud = DISPLAY.instantiate() as CombatHUD
 	_show(Screen.PLAY,hud)
 
+func custody(fine: int) -> void:
+	_show(Screen.CUSTODY,Control.new())
+	var panel := Widgets.panel(page,"Задержание   •   ОВД",550,play)
+	Widgets.label(panel,"Штраф %d ₽   •   Оружие изъято"%fine)
+	Widgets.button(panel,"Выйти из отдела",play,true)
+
 func pause() -> void:
 	_show(Screen.PAUSE,Control.new())
 	var menu := Widgets.panel(page,"Пауза",430,play)
 	Widgets.button(menu,"Вернуться",play,true)
+	Widgets.button(menu,citizen.badge(),portal)
 	Widgets.button(menu,"Настройки",settings)
 	Widgets.button(menu,"Сохранить и выйти в меню",home)
 	Widgets.button(menu,"Выход из игры",exit_game)
@@ -199,7 +253,7 @@ func settings() -> void:
 func save() -> bool:
 	if player.health.health<=0:
 		return false
-	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth,ride.snapshot()) == OK
+	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth,ride.snapshot(),citizen.snapshot(),traffic.snapshot() if traffic else []) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
 		Widgets.label(page,"Ошибка записи сохранения",18,Widgets.ORANGE).position = Vector2(24,90)
@@ -224,7 +278,10 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		match screen:
 			Screen.PLAY: pause()
-			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP: play()
+			Screen.FLAT: addresses.leave()
+			Screen.CONTACT: play()
+			Screen.BAG, Screen.PAUSE, Screen.DEBUG, Screen.SHOP, Screen.PORTAL, Screen.DOCUMENT: play()
+			Screen.REGISTER: home()
 			Screen.SETTINGS:
 				if playing:
 					pause()
@@ -237,6 +294,14 @@ func _input(event: InputEvent) -> void:
 			var dev := Developer.new()
 			_show(Screen.DEBUG,dev)
 			dev.build(self,play)
+	elif event.physical_keycode==KEY_H and screen==Screen.PLAY:
+		militia.surrender()
+	elif event.physical_keycode==KEY_G and screen in [Screen.PLAY,Screen.PORTAL]:
+		if screen==Screen.PLAY: portal()
+		else: play()
+	elif event.physical_keycode==KEY_P and screen in [Screen.PLAY,Screen.DOCUMENT]:
+		if screen==Screen.PLAY: passport()
+		else: play()
 	elif event.physical_keycode == KEY_Q and screen==Screen.PLAY and ride.seated:
 		var message := ride.toggle_window()
 		if not message.is_empty(): record(message)
@@ -247,9 +312,14 @@ func _input(event: InputEvent) -> void:
 			play()
 		else:
 			var store := Shops.nearby(player.position)
+			if addresses.nearby():
+				addresses.use()
+				return
 			if ride.seated or (store==Shops.Store.NONE and ride.near_door()):
 				var warning := ride.interact()
 				if not warning.is_empty(): record(warning)
+			elif store==Shops.Store.NONE and traffic.near():
+				traffic.take(traffic.near())
 			elif shift.available(store,clock.hour):
 				var shop := ShopView.new()
 				_show(Screen.SHOP,shop)
@@ -260,7 +330,7 @@ func _input(event: InputEvent) -> void:
 		elif screen == Screen.PLAY:
 			var view := BagView.new()
 			_show(Screen.BAG,view)
-			view.build(bag,play)
+			view.build(bag,play,passport,citizen.document)
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -286,14 +356,19 @@ func _process(delta: float) -> void:
 	district.update(eye,clock.night)
 	if screen == Screen.PLAY:
 		hud.status = "%s    /    %s      •      %d ₽" % [clock.display(),WeatherManager.NAMES[weather.mode],wallet.balance]
+		hud.status += "    /    "+citizen.badge()
 		var store := Shops.nearby(player.position)
 		hud.hint = OS.get_keycode_string(prefs.keys[-1])+"   Инвентарь      Esc   Меню"
 		if ride.seated:
 			hud.hint = ride.dashboard()
 		elif store != Shops.Store.NONE:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
+		elif addresses.nearby():
+			hud.hint = "E   "+addresses.nearby()
 		elif ride.near_door():
 			hud.hint = "Седан уничтожен" if ride.damage.state>=VehicleDamage.Stage.BURNING else "E   Сесть в седан"
+		elif traffic.near():
+			hud.hint = "E   Занять автомобиль"
 		elif ride.car.position.distance_to(player.position)<5:
 			hud.hint = "Седан рядом   •   Подойдите к боковой двери"
 		autosave += delta

@@ -36,7 +36,7 @@ func build(game: Node) -> void:
 	list.add_child(rule)
 	var sub := Widgets.label(list,"В Москве ничего не происходит",20)
 	sub.custom_minimum_size.y = 50
-	var start := Widgets.button(list,"Новая игра",game.start.bind(false),true)
+	var start := Widgets.button(list,"Новая игра",game.register,true)
 	var resume := Widgets.button(list,"Продолжить",game.start.bind(true))
 	resume.disabled = SaveGame.read().is_empty()
 	var settings := Widgets.button(list,"Настройки",game.settings)

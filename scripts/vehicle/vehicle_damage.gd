@@ -133,6 +133,8 @@ func _refresh() -> void:
 	flame.emitting = burning
 	light.visible = burning
 	smoke.emitting = (car.motor_health<=55 and state!=Stage.WRECK) or burning
+	smoke.visible = smoke.emitting
+	flame.visible = flame.emitting
 	if state>=Stage.BURNING and not _blackened:
 		_blackened = true
 		car.motor_health = 0
@@ -178,7 +180,7 @@ func _explode() -> void:
 		if audio is MotorAudio:
 			audio.running(false)
 			audio.effect("blast",0)
-	for group: String in ["street","staff"]:
+	for group: String in ["street","staff","officers","contacts"]:
 		for person: StreetActor in get_tree().get_nodes_in_group(group):
 			if person.visible:
 				_blast(person.health,person.rig.hips.global_position)

@@ -1,0 +1,283 @@
+class_name Militia
+extends Node3D
+
+const LEVELS := ["Закрыто","Районный розыск","Региональный розыск","Федеральный розыск"]
+const COLORS := ["белый","бордовый","бежевый","синий","зелёный","коричневый"]
+var game: Node
+var gai := TrafficPolice.new()
+var reports: Array[WitnessReport] = []
+var phones: Array[Vector3] = []
+var teams: Array[RoadCar] = []
+var officers: Array[PatrolOfficer] = []
+var files: Dictionary
+var pending: Array
+var level := 0
+var spotted := false
+var responding := false
+var retry := 0.
+var shirt := 0
+var history: Array
+var victims: Array
+var last_seen := Vector3.ZERO
+var description: Dictionary
+var last_crime := -1
+var dismissed := false
+
+func build(owner_game: Node) -> void:
+	game = owner_game
+	gai.setup(self)
+	files = game.citizen.record
+	level = files.get("level",0)
+	latest_load()
+	game.session.offence.connect(crime)
+	game.traffic.incident.connect(crime)
+	game.session.player_fired.connect(shot)
+	for x: int in range(-200,201,100):
+		for side: int in [-1,1]:
+			for z: int in range(-225,226,50):
+				var cell: Vector2i = game.district.paths.nearest(Vector3(x+side*8,0,z))
+				var p := Vector3(cell.x,0,cell.y)
+				phones.append(p)
+				ServiceArt.phone(self,p)
+
+func latest_load() -> void:
+	history = files.get("history",[])
+	victims = files.get("victims",[])
+	description = files.get("description",{})
+	last_seen = files.get("last",Vector3.ZERO)
+	shirt = files.get("shirt",0)
+	pending = files.get("pending",[])
+	files.pending = pending
+
+func shout(words: String) -> void:
+	if OS.get_name()!="Windows" or DisplayServer.get_name()=="headless": return
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH): return
+	var voices := DisplayServer.tts_get_voices_for_language("ru")
+	if not voices.is_empty() and not DisplayServer.tts_is_speaking():
+		DisplayServer.tts_speak(words,voices[0],int(game.prefs.values.volume),.89,1.09)
+
+func shot() -> void:
+	for officer: PatrolOfficer in officers:
+		if officer.active() and officer.sight(game.player.position+Vector3.UP):
+			officer.attack = 12.
+	if last_crime!=Engine.get_physics_frames():
+		crime(game.player.position,"Стрельба","")
+
+func crime(place: Vector3, kind: String, victim: String) -> void:
+	last_crime = Engine.get_physics_frames()
+	var best: StreetActor
+	var nearest := 40.
+	var score := INF
+	for actor: StreetActor in get_tree().get_nodes_in_group("street"):
+		if actor.armed or actor.rig.fallen or actor.assignment.is_valid() or actor.employee: continue
+		var distance := actor.position.distance_to(place)
+		var loud := kind in ["Стрельба","Ранение","Ранение сотрудника","Наезд"]
+		if distance>=nearest or (distance>14 or not loud) and not sees(actor,place): continue
+		if victim=="человек %d"%actor.serial or is_instance_valid(actor._patient): continue
+		var priority := distance+(40. if actor.serial%2==0 else 0.)
+		if priority>=score: continue
+		score = priority
+		best = actor
+	if not best: return
+	var booth := phones[0]
+	for p: Vector3 in phones:
+		if best.position.distance_squared_to(p)<best.position.distance_squared_to(booth): booth = p
+	var report := WitnessReport.new()
+	var details := evidence(place,kind,victim,sees(best,game.player.position))
+	details.witness = best.serial
+	details.booth = booth
+	report.begin(best,booth,details)
+	reports.append(report)
+
+func sees(actor: StreetActor, place: Vector3) -> bool:
+	var d := actor.position.direction_to(place)
+	return actor.position.distance_to(place)<34 and (-actor.basis.z.dot(d)>.05 or actor.position.distance_to(place)<5) and actor.has_sight(place+Vector3.UP*1.28)
+
+func evidence(place: Vector3, kind: String, victim: String, visual: bool) -> Dictionary:
+	var ride: Ride = game.ride
+	var vehicle := visual and (ride.seated or kind=="Угон")
+	return {"place":place,"kind":kind,"victim":victim,"face":visual and not ride.seated,
+		"shirt":shirt if visual else -1,"plate":(victim if kind=="Угон" else ride.plate) if vehicle else "",
+		"paint":ride.paint if vehicle else -1,"serial":game.citizen.passport.serial}
+
+func _physics_process(dt: float) -> void:
+	if not game.session.in_play: return
+	spotted = false
+	gai.tick(dt)
+	for report: WitnessReport in reports.duplicate():
+		if report.update(dt):
+			pending.append(report.details)
+			game.record("Вызов 02 принят. Направлен наряд.")
+		if not report.running: reports.erase(report)
+	retry -= dt
+	if not pending.is_empty() and not responding and retry<=0:
+		var place: Vector3 = pending[0].place
+		var inspector := available(place)
+		if inspector:
+			inspector.checking = true
+			inspector.last = place
+			responding = true
+		elif teams.size()<4:
+			responding = dispatch(place,true)
+		retry = 2
+	elif level>0 and teams.size()<[0,1,2,4][level] and retry<=0:
+		dispatch(last_seen,false)
+		retry = 1
+	for car: RoadCar in teams:
+		car.tick(dt,game,game.district.signals)
+		if car.has_meta("crew") and (car.parked or car.stuck>3 or car.damage.state>=VehicleDamage.Stage.BURNING):
+			deploy(car)
+	if responding:
+		var assigned := false
+		for officer: PatrolOfficer in officers:
+			if officer.active() and officer.checking: assigned = true
+		for car: RoadCar in teams:
+			if car.get_meta("inspect",false): assigned = true
+		responding = assigned
+
+func available(place: Vector3) -> PatrolOfficer:
+	for officer: PatrolOfficer in officers:
+		if officer.active() and not officer.gai and (not officer.seen or teams.size()>=4) and (officer.actor.position.distance_to(place)<45 or teams.size()>=4):
+			return officer
+	return null
+
+func dispatch(place: Vector3, inspect_scene: bool) -> bool:
+	if teams.size()>=4: return false
+	var cross := RoadSignals.crossing(place)
+	var axis := Vector3.FORWARD if absf(place.x-cross.x)<absf(place.z-cross.z) else Vector3.RIGHT
+	for distance: float in [49.,68.,93.,122.]:
+		for sign_value: int in [1,-1]:
+			var d := axis*sign_value
+			var stop := place+Vector3.UP*.425
+			if d.x==0: stop.x = cross.x
+			else: stop.z = cross.z
+			stop.y = .425
+			stop += d.cross(Vector3.UP)*2.-d*(5.+teams.size()*5)
+			var start := stop-d*distance
+			if maxf(absf(start.x),absf(start.z))>244 or not game.traffic.hidden(start): continue
+			if not game.ride._clear_space(start,Vector3(4,.65,4),0): continue
+			var vehicle: RoadCar = game.traffic.add_car({"position":start,"yaw":atan2(-d.x,-d.z),"paint":0},true)
+			vehicle.delivery = true
+			vehicle.desired = 15
+			vehicle.route = PackedVector3Array([stop])
+			vehicle.set_meta("crew",place)
+			vehicle.set_meta("inspect",inspect_scene)
+			teams.append(vehicle)
+			ServiceArt.mark(vehicle,false)
+			return true
+	return false
+
+func deploy(unit: RoadCar, traffic_stop := false) -> void:
+	var where: Vector3 = unit.get_meta("crew")
+	var investigate: bool = unit.get_meta("inspect")
+	unit.remove_meta("crew")
+	unit.remove_meta("inspect")
+	unit.parked = true
+	for sound: Node in unit.audio.get_children():
+		if sound is AudioStreamPlayer3D and sound.stream==MotorAudio.sounds.siren: sound.stop()
+	if unit.driver: unit.driver.visible = false
+	unit.damage.occupant.collision_layer = 0
+	if unit.damage.state>=VehicleDamage.Stage.BURNING: return
+	unit.audio.effect("door")
+	for i: int in 2:
+		var agent := PatrolOfficer.new()
+		agent.spawn(self,unit,unit.car.position+unit.car.basis.x*(1.54 if i else -1.54),traffic_stop,officers.size())
+		agent.last = where
+		if traffic_stop: agent.actor.rotation.y = unit.car.rotation.y
+		agent.checking = investigate and i==0 and unit.seat_health.health>0
+		if i==0 and unit.seat_health.health<=0:
+			agent.actor.queue_free()
+			continue
+		officers.append(agent)
+
+func inspect(officer: PatrolOfficer, dt: float) -> void:
+	if pending.is_empty():
+		officer.checking = false
+		return
+	var detail: Dictionary = pending[0]
+	var actor := officer.actor
+	var target: Vector3 = detail.place
+	if officer.question>=2:
+		target = detail.get("booth",target)
+		for person: StreetActor in get_tree().get_nodes_in_group("street"):
+			if person.serial==detail.get("witness",-1) and not person.rig.fallen:
+				target = person.position
+				break
+	if actor.position.distance_to(target)>3.8:
+		WitnessReport.walk(actor,target,2.75,dt)
+		return
+	actor.rig.animate(dt,0,false)
+	if officer.question==0: game.record("Милиция осматривает место происшествия")
+	if officer.question<2 and officer.question+dt>=2: game.record("Милиция собирает показания")
+	officer.question += dt
+	if officer.question>=4.5:
+		confirm(pending.pop_front())
+		officer.checking = false
+		officer.question = 0
+		responding = false
+
+func confirm(detail: Dictionary) -> void:
+	if level==0 and not history.is_empty() and description.get("serial","")!=detail.serial and not detail.face:
+		victims.clear()
+		history.clear()
+	if detail.kind!="Угон" and not detail.victim.is_empty() and not victims.has(detail.victim): victims.append(detail.victim)
+	level = maxi(level,3 if victims.size()>=4 else (2 if victims.size()>=2 else 1))
+	last_seen = detail.place
+	if detail.shirt>=0 or description.is_empty(): description = detail
+	history.push_front(detail.kind)
+	history.resize(mini(20,history.size()))
+	update_file()
+	game.citizen.notice("ОВД • "+files.summary)
+	if game.addresses: game.addresses.refresh()
+	game.record(LEVELS[level]+"   /   ГосПортал [G]")
+
+func update_file() -> void:
+	var marks := "Лицо не установлено"
+	if description.get("face",false): marks = "Лицо опознано"
+	if description.get("shirt",-1)>=0: marks += " • "+("тёмная куртка" if description.shirt==0 else "светлое пальто")
+	if description.get("paint",-1)>=0: marks += " • %s седан %s 77"%[COLORS[description.paint],description.plate]
+	files.merge({"level":level,"last":last_seen,"history":history,"description":description,"victims":victims,"shirt":shirt,
+		"summary":"Дело № 95-17   /   %s   •   Потерпевших %d\n%s\nПоследнее место    %.0f, %.0f\n%s"%[LEVELS[level],victims.size(),marks,last_seen.x,last_seen.z,", ".join(history)]},true)
+
+func observe(at: Vector3) -> void:
+	spotted = true
+	last_seen = at
+	files.last = at
+	for officer: PatrolOfficer in officers:
+		if officer.active() and not officer.checking: officer.last = at
+
+func matches(officer: PatrolOfficer, distance: float) -> bool:
+	if not level: return false
+	if game.ride.seated:
+		return description.get("plate","")==game.ride.plate and description.paint==game.ride.paint
+	return (description.get("face",false) and distance<9 and description.serial==game.citizen.passport.serial) or description.get("shirt",-1)==shirt
+
+func surrender() -> void:
+	for officer: PatrolOfficer in officers:
+		if officer.active() and officer.warning and officer.actor.position.distance_to(game.player.position)<16:
+			arrest()
+			return
+	game.record("Рядом нет наряда, требующего сдаться")
+
+func arrest() -> void:
+	if not game.session.in_play: return
+	var fine := mini(game.wallet.balance,250*maxi(1,level))
+	game.wallet.spend(fine)
+	game.player.restore_weapon(-1)
+	close_case("Задержание")
+	game.custody(fine)
+
+func close_case(reason: String) -> void:
+	gai.finish()
+	level = 0
+	history.push_front(reason)
+	update_file()
+	if game.addresses: game.addresses.refresh()
+	game.citizen.notice("Дело закрыто • "+reason)
+	for officer: PatrolOfficer in officers:
+		officer.seen = false
+		officer.attack = 0
+		officer.warning = false
+
+func post_duty(officer: PatrolOfficer,dt: float) -> bool:
+	return gai.duty(officer,dt)

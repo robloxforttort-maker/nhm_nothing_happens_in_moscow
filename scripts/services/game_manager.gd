@@ -6,6 +6,7 @@ signal hit_confirmed(point: Vector3, amount: float, killed: bool)
 signal player_damaged
 signal player_died
 signal player_fired
+signal offence(place: Vector3, kind: String, victim: String)
 
 var player: Walker
 var in_play := false

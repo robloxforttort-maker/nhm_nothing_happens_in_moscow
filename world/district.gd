@@ -16,6 +16,7 @@ var rng := RandomNumberGenerator.new()
 var lamps: Array[Vector3] = []
 var lights: Array[OmniLight3D] = []
 var last_eye := Vector3.INF
+var signals := RoadSignals.new()
 
 func _ready() -> void:
 	super()
@@ -41,6 +42,8 @@ func _ready() -> void:
 		light.light_color = Color("ffbb61")
 		add_child(light)
 		lights.append(light)
+	add_child(signals)
+	signals.build(self)
 	finish()
 	paths.build(body)
 
@@ -62,9 +65,6 @@ func avenue(s: int) -> void:
 					box(base+along*k,along.abs()*2.6+across*0.14+Vector3.UP*0.06,SNOW)
 				if (k-10*side)%30 == 0:
 					lamp(p+across*side*0.8)
-				if side == 1 and (k%100 == 10 or k%100 == -90):
-					for stripe: int in range(-4,5):
-						box(base+along*k+across*stripe, along.abs()*3+across*0.52+Vector3.UP*0.064,SNOW)
 		if axis == 0:
 			for tree_z: int in range(-240,241,20):
 				if abs(tree_z)%100 >= 20 and abs(tree_z)%100<=80:

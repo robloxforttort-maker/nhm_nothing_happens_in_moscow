@@ -8,8 +8,9 @@ func _init() -> void:
 	query.collision_mask = 2
 	query.shape = shape
 
-func check(car: SedanChassis, dt: float) -> void:
+func check(car: SedanChassis, dt: float, motion_override := Vector3.INF) -> void:
 	var velocity := car.linear_velocity.slide(Vector3.UP)
+	if motion_override.is_finite(): velocity = motion_override
 	var speed := velocity.length()
 	if speed<1.5:
 		return
@@ -20,6 +21,11 @@ func check(car: SedanChassis, dt: float) -> void:
 	query.transform = Transform3D(car.global_basis,car.global_position+Vector3.UP*.135+motion*.5)
 	var space := car.get_world_3d().direct_space_state
 	for result: Dictionary in space.intersect_shape(query):
+		if result.collider is Walker and motion_override.is_finite():
+			var walker := result.collider as Walker
+			if walker.health.health>0 and car.to_local(walker.position).z< -1.7:
+				walker.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(speed*10,walker.position,velocity.normalized()))
+			continue
 		var person := result.collider as StreetActor
 		if not person or person.rig.fallen:
 			continue

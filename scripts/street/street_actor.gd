@@ -9,6 +9,7 @@ enum Mode { PATROL, CHASE, FIRE, COVER, FLEE, HELP, DEFEND, SURRENDER, FREEZE, D
 @onready var health: HealthComponent = $Health
 var job := Occupation.Role.RESIDENT
 var employee := false
+var assignment: Callable
 var _fear := 0.0
 var _response := 0
 var _strike := 0.0
@@ -33,6 +34,9 @@ var shelter := Vector3.ZERO
 var weapon: Weapon
 var ignore: Array[RID] = []
 var mode := Mode.PATROL
+var road_signals: RoadSignals
+var yielding_until := 0.0
+var curb := Vector3.ZERO
 var _wait := 0.0
 var _stuck := 0.0
 var _cooldown := 1.1
@@ -90,6 +94,8 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 	if not armor:
 		BloodEffects.spawn_burst(get_parent(),info.position,-info.direction)
 	if not rig.fallen:
+		if info.source is SedanChassis and info.source.is_in_group("player_car"):
+			session.offence.emit(global_position,"Наезд","человек %d"%serial)
 		visible = true
 		audio.cry(rig.head.global_position,serial)
 		mode = Mode.DOWN
@@ -101,6 +107,7 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 		StreetRagdoll.drop(rig,info,velocity)
 		velocity = Vector3.ZERO
 		if info.source == session.player:
+			session.offence.emit(global_position,"Ранение сотрудника" if job==Occupation.Role.MILITIA else "Ранение","человек %d"%serial)
 			get_tree().call_group("street","witness",self,session.player.global_position)
 	if info.source == session.player:
 		session.hit_confirmed.emit(info.position,_old_hp-health.health,health.health <= 0)
@@ -284,7 +291,7 @@ func set_distance(meters: float) -> void:
 		return
 	visible = meters < 130
 	rig.detailed.visible = meters < (27 if rig.detailed.visible else 24)
-	set_physics_process(meters < 82)
+	set_physics_process(meters < 82 or assignment.is_valid())
 	if weapon:
 		weapon.set_physics_process(meters < 82)
 
@@ -295,6 +302,9 @@ func has_sight(point: Vector3) -> bool:
 func _physics_process(delta: float) -> void:
 	if rig.fallen:
 		_bleed(delta)
+		return
+	if assignment.is_valid():
+		if session.in_play: assignment.call(delta)
 		return
 	if employee and _reaction<=0:
 		return
@@ -356,6 +366,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		direction = steering.steer(self,goal,delta) if distance<42 else direction
 		rotation.y = lerp_angle(rotation.y,atan2(-direction.x,-direction.z),minf(1,delta*10))
+	if yielding_until>0 and mode==Mode.PATROL:
+		yielding_until -= delta
+		direction = curb
+		speed = 2.9
+	if road_signals and mode==Mode.PATROL and serial%7!=0 and road_signals.wait_here(position,direction.normalized()):
+		speed = 0
 	velocity = direction.normalized()*speed
 	if sparse:
 		move_and_collide(velocity*delta)

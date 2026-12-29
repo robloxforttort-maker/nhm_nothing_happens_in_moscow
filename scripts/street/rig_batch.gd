@@ -50,6 +50,10 @@ func assemble(rig: PedestrianRig, serial: int, role: Occupation.Role) -> void:
 		dye = ["674836","493b31","88654a","483e38"][serial/4%4]
 	elif serial%12==0:
 		dye = "9c442b"
+	if role==Occupation.Role.MILITIA:
+		style = 3
+		hat = 2
+		dye = "405466"
 	var fur := "b9a487" if style==1 else "51463e"
 	if worker:
 		fur = "693438" if role==Occupation.Role.SELLER else "355051"

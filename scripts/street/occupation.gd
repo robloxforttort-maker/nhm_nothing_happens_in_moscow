@@ -1,6 +1,6 @@
 class_name Occupation
 extends RefCounted
-enum Role { RESIDENT, SELLER, CASHIER, JANITOR, CLERK, GUARD }
+enum Role { RESIDENT, SELLER, CASHIER, JANITOR, CLERK, GUARD, MILITIA }
 
 static func dress(rig: PedestrianRig,role: Role) -> void:
 	rig.outfit.assemble(rig,rig.serial,role)
