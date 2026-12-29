@@ -9,6 +9,7 @@ var far_models := MultiMesh.new()
 var used := 0
 var budget := PopulationBudget.new()
 var paths: Footpaths
+var signals: RoadSignals
 var residents: Dictionary = {}
 var _serial := 0
 

@@ -33,6 +33,8 @@ var shelter := Vector3.ZERO
 var weapon: Weapon
 var ignore: Array[RID] = []
 var mode := Mode.PATROL
+var yielding_until := 0.0
+var curb := Vector3.ZERO
 var _wait := 0.0
 var _stuck := 0.0
 var _cooldown := 1.1
@@ -356,6 +358,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		direction = steering.steer(self,goal,delta) if distance<42 else direction
 		rotation.y = lerp_angle(rotation.y,atan2(-direction.x,-direction.z),minf(1,delta*10))
+	if yielding_until>0 and mode==Mode.PATROL:
+		yielding_until -= delta
+		direction = curb
+		speed = 2.9
+	var crowd := get_parent() as CrowdManager
+	if crowd and crowd.signals and mode==Mode.PATROL and serial%7!=0 and crowd.signals.wait_here(position,direction.normalized()):
+		speed = 0
 	velocity = direction.normalized()*speed
 	if sparse:
 		move_and_collide(velocity*delta)

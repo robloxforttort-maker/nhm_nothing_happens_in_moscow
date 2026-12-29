@@ -16,6 +16,7 @@ var shops := Shops.new()
 const CROWD := preload("res://scenes/street/StreetSpawner.tscn")
 const DISPLAY := preload("res://ui/HUD.tscn")
 @onready var session: SessionEvents = get_node("/root/GameManager")
+var traffic: StreetTraffic
 var crowd: CrowdManager
 var citizen := Citizen.new()
 var bag := Inventory.new()
@@ -83,6 +84,7 @@ func reload_district() -> void:
 	add_child(district)
 	if crowd:
 		crowd.paths = district.paths
+		crowd.signals = district.signals
 		for citizen: StreetActor in get_tree().get_nodes_in_group("street"):
 			citizen.steering.paths = district.paths
 	district.wire.visible = wire_visible
@@ -109,6 +111,9 @@ func _show(next: Screen, control: Control) -> void:
 	ride.set_playing(session.in_play)
 
 func _clear_crowd() -> void:
+	if traffic:
+		traffic.free()
+		traffic = null
 	if crowd:
 		remove_child(crowd)
 		crowd.queue_free()
@@ -195,8 +200,12 @@ func start(resume: bool, identity: Dictionary = {}) -> void:
 	crowd.residents = data.get("residents",{})
 	crowd.paths = district.paths
 	crowd.budget.configure(prefs.values.density)
+	crowd.signals = district.signals
 	add_child(crowd)
 	ride.spawn(player,snow,data.get("vehicle",{}))
+	traffic = StreetTraffic.new()
+	add_child(traffic)
+	traffic.build(self,data.get("traffic",[]))
 	playing = true
 	autosave = 0
 	record("Продолжение" if resume else "Новая игра")
@@ -223,7 +232,7 @@ func settings() -> void:
 func save() -> bool:
 	if player.health.health<=0:
 		return false
-	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth,ride.snapshot(),citizen.snapshot()) == OK
+	var success := SaveGame.write(player,clock,weather,bag,wallet,shops,crowd.snapshot() if crowd else {},snow.depth,ride.snapshot(),citizen.snapshot(),traffic.snapshot() if traffic else []) == OK
 	record("Игра сохранена" if success else "Ошибка записи сохранения")
 	if not success:
 		Widgets.label(page,"Ошибка записи сохранения",18,Widgets.ORANGE).position = Vector2(24,90)
@@ -281,6 +290,8 @@ func _input(event: InputEvent) -> void:
 			if ride.seated or (store==Shops.Store.NONE and ride.near_door()):
 				var warning := ride.interact()
 				if not warning.is_empty(): record(warning)
+			elif store==Shops.Store.NONE and traffic.near():
+				traffic.take(traffic.near())
 			elif shift.available(store,clock.hour):
 				var shop := ShopView.new()
 				_show(Screen.SHOP,shop)
@@ -326,6 +337,8 @@ func _process(delta: float) -> void:
 			hud.hint = "E   Поговорить    /    " + Shops.TITLES[store] if shift.available(store,clock.hour) else ("Продавец недоступен" if shift.opened else "Закрыто   /   ежедневно с 09:00 до 19:00")
 		elif ride.near_door():
 			hud.hint = "Седан уничтожен" if ride.damage.state>=VehicleDamage.Stage.BURNING else "E   Сесть в седан"
+		elif traffic.near():
+			hud.hint = "E   Занять автомобиль"
 		elif ride.car.position.distance_to(player.position)<5:
 			hud.hint = "Седан рядом   •   Подойдите к боковой двери"
 		autosave += delta
