@@ -17,6 +17,7 @@ var reduced := false
 var serial := 0
 var steering := StreetSteering.new()
 var recovery := ProneMotion.new()
+var stagger := 0.
 var attending := 0.0
 var _refuge := Vector3.ZERO
 var zones: Array[Hitbox] = []
@@ -89,6 +90,14 @@ func _damaged(part: HealthComponent.Part, info: DamageInfo) -> void:
 	if mode == Mode.DEAD:
 		return
 	var audio := get_node("/root/SoundManager") as ProceduralAudio
+	if info.absorbed:
+		stagger = .38
+		audio.play_at("armor",info.position)
+		if info.source==session.player:
+			session.offence.emit(global_position,"Ранение сотрудника","человек %d"%serial)
+			session.hit_confirmed.emit(info.position,_old_hp-health.health,false)
+		_old_hp = health.health
+		return
 	var armor := armed and part == HealthComponent.Part.TORSO
 	audio.play_at("armor" if armor else ("head" if part == HealthComponent.Part.HEAD else "body"),info.position)
 	if not armor:

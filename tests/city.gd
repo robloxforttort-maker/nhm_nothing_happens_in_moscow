@@ -187,7 +187,9 @@ func shooting() -> void:
 	game.player.equip_pistol()
 	var pistol: Weapon = game.player.weapon
 	pistol._cast_bullet(cop.position+Vector3(0,1.22,1),Vector3.FORWARD,[game.player.get_rid(),game.player.target.get_rid()])
-	check(cop.rig.fallen and cop.health.health<100,"officer hitboxes")
+	check(not cop.rig.fallen and cop.health.health<100,"vest absorbs first contact")
+	for i: int in 3: cop.health.apply_damage(HealthComponent.Part.TORSO,DamageInfo.new(28,cop.position,Vector3.FORWARD))
+	check(cop.rig.fallen,"fourth hit drops officer")
 
 func legacy_and_impact() -> void:
 	game.start(false)

@@ -36,6 +36,7 @@ func spawn(dept: Node, vehicle: RoadCar, where: Vector3, traffic_post: bool, num
 	actor.remove_from_group("street")
 	actor.add_to_group("officers")
 	actor.assignment = think
+	actor.health.vest = RULES.pistol_hits-1
 	actor.weapon.visible = false
 	ServiceArt.uniform(actor,gai)
 	last = where
@@ -84,6 +85,15 @@ func think(dt: float) -> void:
 		visible_time -= dt
 		if visible_time<=0: seen = false
 	actor.weapon.visible = drawn and seen
+	if actor.stagger>0:
+		actor.stagger -= dt
+		actor.rig.torso.rotation.x = -.23*sin(8*actor.stagger)
+		return
+	if not drawn and not checking and aid(dt): return
+	if actor.health.health<70 and actor.position.distance_to(unit.car.position)>3 and fmod(search,5.)<2.:
+		state = State.COVER
+		WitnessReport.walk(actor,unit.car.position+unit.car.basis.x*side*1.7,1.4,dt)
+		return
 	if checking and (not seen or not drawn):
 		state = State.INVESTIGATE
 		station.inspect(self,dt)
@@ -131,6 +141,25 @@ func think(dt: float) -> void:
 		state = State.APPROACH
 		var offset := actor.basis.x*side*clampf((distance-2)*.32,0,3)
 		WitnessReport.walk(actor,last+offset,3.22,dt)
+
+func aid(dt: float) -> bool:
+	for ally: PatrolOfficer in station.officers:
+		var patient := ally.actor
+		if not is_instance_valid(patient) or patient.mode!=StreetActor.Mode.DOWN or patient.health.bleeding<=0: continue
+		var pelvis := patient.rig.hips.get_parent() as RigidBody3D
+		if not pelvis or pelvis.global_position.distance_to(actor.position)>9: continue
+		state = State.AID
+		var refuge := unit.car.position+unit.car.basis.x*side*1.75
+		if actor.position.distance_to(pelvis.global_position)>1.65:
+			WitnessReport.walk(actor,pelvis.global_position,2.,dt)
+		elif actor.position.distance_to(refuge)>1.:
+			patient.attending = 1
+			WitnessReport.walk(actor,refuge,1.2,dt)
+			pelvis.apply_central_force((actor.position+Vector3.UP*.65-pelvis.global_position)*370.-pelvis.linear_velocity*55.)
+		else:
+			patient.health.bleeding = 0
+		return true
+	return false
 
 func search_point() -> Vector3:
 	if search<4: return last

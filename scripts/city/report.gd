@@ -10,6 +10,8 @@ var running := false
 
 static func walk(actor: StreetActor, goal: Vector3, pace: float, dt: float) -> void:
 	var dir := actor.steering.steer(actor,goal,dt)
+	if actor.health.health<80 and actor.job==Occupation.Role.MILITIA:
+		pace *= .59+.22*sin(actor.rig.phase*2.)
 	actor.velocity = dir*pace
 	actor.move_and_slide()
 	if dir.length()>.1:

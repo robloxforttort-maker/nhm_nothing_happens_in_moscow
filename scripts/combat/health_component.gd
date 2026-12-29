@@ -22,6 +22,8 @@ enum State { ALIVE, INCAPACITATED, DEAD }
 ## Bleeding slows down by this much per second (clotting).
 @export var clotting_rate: float = 0.08
 
+var vest := 0
+var helmet := 0
 var health: float
 var bleeding: float = 0.0
 var state: State = State.ALIVE
@@ -48,7 +50,16 @@ func tick(delta: float) -> void:
 func apply_damage(part: Part, info: DamageInfo) -> void:
 	if state != State.DEAD:
 		var amount: float = info.amount * _multiplier(part)
-		bleeding += amount * bleed_per_damage
+		if info.kind=="pistol" and not info.source is SedanChassis:
+			if part==Part.HEAD and helmet>0:
+				helmet -= 1
+				amount = 0
+				info.absorbed = true
+			elif part==Part.TORSO and vest>0:
+				vest -= 1
+				amount = minf(amount,maxf(0,health-1))
+				info.absorbed = true
+		if not info.absorbed: bleeding += amount * bleed_per_damage
 		if part == Part.ARM or part == Part.LEG:
 			var used: float = _limb_damage.get(part, 0.0)
 			amount = minf(amount, maxf(limb_damage_limit - used, 0.0))
