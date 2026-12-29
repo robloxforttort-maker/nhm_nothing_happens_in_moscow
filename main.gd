@@ -2,7 +2,7 @@ extends Node3D
 
 signal logged(message: String)
 
-enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, CUSTODY, REGISTER, PORTAL, DOCUMENT }
+enum Screen { HOME, PLAY, PAUSE, BAG, SETTINGS, DEBUG, SHOP, DEAD, CHECK, CUSTODY, REGISTER, PORTAL, DOCUMENT }
 
 var district := District.new()
 var shift := ShopShift.new()

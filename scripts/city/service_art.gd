@@ -43,7 +43,7 @@ static func mark(unit: RoadCar, gai: bool) -> void:
 		var blink := lamp.create_tween().set_loops()
 		blink.tween_property(mat,"emission_energy_multiplier",4. if s>0 else .1,.25)
 		blink.tween_property(mat,"emission_energy_multiplier",.1 if s>0 else 4.,.25)
-	unit.audio.effect("siren",-14)
+	if not gai: unit.audio.effect("siren",-14)
 
 static func phone(parent: Node3D, p: Vector3) -> void:
 	var node := Node3D.new()

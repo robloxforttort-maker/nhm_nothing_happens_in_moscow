@@ -4,6 +4,7 @@ extends Node3D
 const LEVELS := ["Закрыто","Районный розыск","Региональный розыск","Федеральный розыск"]
 const COLORS := ["белый","бордовый","бежевый","синий","зелёный","коричневый"]
 var game: Node
+var gai := TrafficPolice.new()
 var reports: Array[WitnessReport] = []
 var phones: Array[Vector3] = []
 var teams: Array[RoadCar] = []
@@ -24,6 +25,7 @@ var dismissed := false
 
 func build(owner_game: Node) -> void:
 	game = owner_game
+	gai.setup(self)
 	files = game.citizen.record
 	level = files.get("level",0)
 	latest_load()
@@ -94,6 +96,7 @@ func evidence(place: Vector3, kind: String, victim: String, visual: bool) -> Dic
 func _physics_process(dt: float) -> void:
 	if not game.session.in_play: return
 	spotted = false
+	gai.tick(dt)
 	for report: WitnessReport in reports.duplicate():
 		if report.update(dt):
 			pending.append(report.details)
@@ -253,6 +256,7 @@ func arrest() -> void:
 	game.custody(fine)
 
 func close_case(reason: String) -> void:
+	gai.finish()
 	level = 0
 	history.push_front(reason)
 	update_file()
@@ -262,5 +266,5 @@ func close_case(reason: String) -> void:
 		officer.attack = 0
 		officer.warning = false
 
-func post_duty(_officer: PatrolOfficer,_dt: float) -> bool:
-	return false
+func post_duty(officer: PatrolOfficer,dt: float) -> bool:
+	return gai.duty(officer,dt)
