@@ -46,9 +46,11 @@ void fragment() {
 		}
 	}
 	if (urban && (UV.x == 1. || UV.x == 5.)) {
-		vec2 cell = floor((local_pos.xy + .62*local_pos.zz)*vec2(17.,28.));
-		float band = fract(sin(dot(cell,vec2(31.,57.)))*817.);
-		pigment = band < .32 ? vec3(.17,.24,.33) : (band < .71 ? vec3(.30,.44,.57) : vec3(.48,.6,.71));
+		vec2 p = vec2(local_pos.x + .78*local_pos.z,local_pos.y)*vec2(36.,57.);
+		p += vec2(1.5*sin(p.y*.6)+cos(p.y*1.3),2.*sin(p.x*.41));
+		float band = sin(p.x*.53+p.y*.82)+.65*cos(p.y*.92-p.x*.35)+.34*sin(dot(p,vec2(1.8,2.1)));
+		vec3 dye = band < -.85 ? vec3(.115,.16,.209) : (band < .03 ? vec3(.24,.34,.42) : (band < .89 ? vec3(.34,.47,.56) : vec3(.52,.61,.68)));
+		pigment = dye*(.85+.36*pigment.g);
 	}
 	ALBEDO = pigment;
 	ROUGHNESS = gloss;

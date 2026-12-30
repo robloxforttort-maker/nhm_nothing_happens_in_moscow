@@ -3,6 +3,7 @@ extends Node3D
 
 const LEVELS := ["Закрыто","Районный розыск","Региональный розыск","Федеральный розыск"]
 const COLORS := ["белый","бордовый","бежевый","синий","зелёный","коричневый"]
+var pursuit := preload("res://scripts/city/pursuit.gd").new()
 var game: Node
 var gai := TrafficPolice.new()
 var reports: Array[WitnessReport] = []
@@ -21,9 +22,9 @@ const RULES := preload("res://resources/response.tres")
 var radio_delay := 0.
 var radio_point := Vector3.INF
 var ping := 0.
-var patrol_refresh := 0.
 var responding := false
 var retry := 0.
+var patrol_retry := 0.
 var shirt := 0
 var history: Array
 var victims: Array
@@ -147,6 +148,7 @@ func evidence(place: Vector3, kind: String, victim: String, visual: bool) -> Dic
 func _physics_process(dt: float) -> void:
 	if not game.session.in_play: return
 	spotted = false
+	pursuit.update(self,dt)
 	gai.tick(dt)
 	_communications(dt)
 	_response(dt)
@@ -166,13 +168,29 @@ func _physics_process(dt: float) -> void:
 		elif teams.size()<4:
 			responding = dispatch(place,true)
 		retry = 2
-	elif level>0 and teams.size()<[0,1,2,4][level] and retry<=0:
-		dispatch(last_seen,false)
-		retry = 1
-	for car: RoadCar in teams:
+	patrol_retry -= dt
+	if level>0 and patrol_retry<=0:
+		var moving := 0
+		for team: RoadCar in teams:
+			if not team.parked and team.car.motor_health>0 and not team.get_meta("inspect",false): moving += 1
+		if teams.size()<[0,2,3,4][level] or moving==0:
+			dispatch(pursuit.sector(teams.size()),false)
+		patrol_retry = 1
+	for car: RoadCar in teams.duplicate():
+		var searching: bool = level>0 and car.has_meta("crew") and not car.get_meta("inspect",false)
+		if searching and not car.parked:
+			pursuit.steer(car,teams.find(car),game)
+			var near := car.car.position.distance_to(pursuit.focus)<12
+			if near and (not game.ride.seated or game.ride.car.linear_velocity.length()<1.) and teams.find(car)%2==0:
+				car.parked = true
+		else: car.ramming = false
 		car.tick(dt,game,game.district.signals)
-		if car.has_meta("crew") and (car.parked or car.stuck>3 or car.damage.state>=VehicleDamage.Stage.BURNING):
+		if car.has_meta("crew") and (car.parked or car.stuck>5 or car.damage.state>=VehicleDamage.Stage.BURNING):
 			deploy(car)
+		var dispensable := car.car.position.distance_to(pursuit.focus)>72 or (teams.size()>=4 and car.car.position.distance_to(game.player.position)>90)
+		if level and (car.parked or car.car.motor_health<=0) and dispensable and retire(car):
+			teams.erase(car)
+			car.queue_free()
 	if responding:
 		var assigned := false
 		for officer: PatrolOfficer in officers:
@@ -180,6 +198,17 @@ func _physics_process(dt: float) -> void:
 		for car: RoadCar in teams:
 			if car.get_meta("inspect",false): assigned = true
 		responding = assigned
+
+func retire(unit: Node3D) -> bool:
+	if not game.traffic.hidden(unit.car.position): return false
+	for agent: PatrolOfficer in officers:
+		if agent.unit!=unit or not is_instance_valid(agent.actor): continue
+		if agent.checking or agent.seen or agent.actor.carried or not game.traffic.hidden(agent.actor.position): return false
+	for agent: PatrolOfficer in officers.duplicate():
+		if agent.unit==unit:
+			if is_instance_valid(agent.actor): agent.actor.queue_free()
+			officers.erase(agent)
+	return true
 
 func available(place: Vector3) -> PatrolOfficer:
 	for officer: PatrolOfficer in officers:
@@ -226,7 +255,7 @@ func deploy(unit: RoadCar, traffic_stop := false) -> void:
 	if unit.damage.state>=VehicleDamage.Stage.BURNING: return
 	unit.audio.effect("door")
 	# Резервируем места в общем лимите под ожидаемые отделения.
-	var reserved := truck_limit()*RULES.capacity
+	var reserved := mini(truck_limit(),RULES.landing_teams)*RULES.capacity
 	for truck: Carrier in trucks: reserved -= truck.crew
 	for i: int in 2:
 		if headcount()+maxi(0,reserved)>=RULES.officer_limit: break
@@ -290,7 +319,8 @@ func update_file() -> void:
 	files.merge({"level":level,"last":last_seen,"history":history,"description":description,"victims":victims,"shirt":shirt,
 		"summary":"Дело № 95-17   /   %s   •   Потерпевших %d\n%s\nПоследнее место    %.0f, %.0f\n%s"%[LEVELS[level],victims.size(),marks,last_seen.x,last_seen.z,", ".join(history)]},true)
 
-func observe(at: Vector3) -> void:
+func observe(at: Vector3, visual := true) -> void:
+	if visual: pursuit.unseen = 0.
 	spotted = true
 	last_seen = at
 	files.last = at
@@ -301,36 +331,22 @@ func observe(at: Vector3) -> void:
 func _communications(dt: float) -> void:
 	radio_delay -= dt
 	ping -= dt
-	patrol_refresh -= dt
 	if level and ping<=0:
 		ping = RULES.tracker_interval
 		if not files.get("removed",[]).has(game.ride.plate):
-			observe(game.ride.car.position)
+			observe(game.ride.car.position,false)
 	if radio_point.is_finite() and radio_delay<=0:
 		for officer: PatrolOfficer in officers:
 			if officer.active() and not officer.seen and not officer.checking:
 				if officer.last.distance_to(radio_point)>3: officer.search = 0
 				officer.last = radio_point
 		radio_point = Vector3.INF
-	var patrol := gai.mobile
-	if level and not gai.pursuit and not patrol.parked and patrol_refresh<=0:
-		patrol_refresh = 4
-		var cross := RoadSignals.crossing(last_seen)
-		var center := cross+Vector3(50 if cross.x<200 else -50,0,50 if cross.z<200 else -50)
-		var loop := StreetTraffic.circuit(center,true)
-		if patrol.car.position.distance_to(last_seen)>65:
-			loop = TrafficPolice.chase_route(patrol.car.position,last_seen)
-		var best := 0
-		for i: int in loop.size():
-			if patrol.car.position.distance_to(loop[i])<patrol.car.position.distance_to(loop[best]): best = i
-		patrol.route = loop
-		patrol.index = best if loop.size()>3 else 0
 
 func matches(officer: PatrolOfficer, distance: float) -> bool:
 	if not level: return false
 	if game.ride.seated:
-		return description.get("plate","")==game.ride.plate and description.paint==game.ride.paint
-	return (description.get("face",false) and distance<9 and description.serial==game.citizen.passport.serial) or description.get("shirt",-1)==shirt
+		return level==3 or (description.get("plate","")==game.ride.plate and description.paint==game.ride.paint)
+	return level==3 or (description.get("face",false) and distance<9 and description.serial==game.citizen.passport.serial) or description.get("shirt",-1)==shirt
 
 func surrender() -> void:
 	for officer: PatrolOfficer in officers:
@@ -348,6 +364,11 @@ func arrest() -> void:
 	game.custody(fine)
 
 func close_case(reason: String) -> void:
+	for unit: RoadCar in teams:
+		unit.ramming = false
+		if not unit.get_meta("inspect",false) and unit.has_meta("crew"):
+			unit.delivery = true
+			unit.desired = 8
 	gai.finish()
 	radio_point = Vector3.INF
 	level = 0
@@ -376,24 +397,20 @@ func serial_next() -> int:
 	return next_id
 
 func truck_limit() -> int:
-	return mini(4,RULES.federal if level==3 else (RULES.regional if level==2 else 0))
+	return RULES.federal if level==3 else (RULES.regional if level==2 else 0)
 
 func _response(dt: float) -> void:
 	truck_delay -= dt
 	for truck: Carrier in trucks.duplicate():
-		if trucks.size()>truck_limit() and not truck.disabled:
-			if game.traffic.hidden(truck.car.position):
-				var clear := true
-				for agent: PatrolOfficer in officers:
-					if agent.unit==truck and is_instance_valid(agent.actor) and not game.traffic.hidden(agent.actor.position): clear = false
-				if clear:
-					for agent: PatrolOfficer in officers.duplicate():
-						if agent.unit==truck:
-							if is_instance_valid(agent.actor): agent.actor.queue_free()
-							officers.erase(agent)
-					trucks.erase(truck)
-					truck.queue_free()
-			continue
+		var stale := truck.parked and truck.age>9 and truck.objective.distance_to(pursuit.focus)>70
+		if not truck.disabled and (trucks.size()>truck_limit() or stale or truck.blocked>6.):
+			if retire(truck):
+				trucks.erase(truck)
+				truck.queue_free()
+				continue
+			if not level or trucks.size()>truck_limit():
+				if not truck.parked: truck.stop()
+				continue
 		truck.advance(dt)
 		if truck.disabled and truck.age>=RULES.replacement and game.traffic.hidden(truck.car.position):
 			for officer: PatrolOfficer in officers:
@@ -402,10 +419,16 @@ func _response(dt: float) -> void:
 			truck.queue_free()
 	if trucks.size()>=truck_limit() or truck_delay>0: return
 	truck_delay = 1.
-	var cross := RoadSignals.crossing(last_seen)
-	for k: int in 4:
-		var dir := Vector3.FORWARD.rotated(Vector3.UP,(k+trucks.size())*PI*.5)
-		var stop := cross-dir*15+dir.cross(Vector3.UP)*2.
+	var goal := pursuit.focus if pursuit.previous==level else last_seen
+	var cross := RoadSignals.crossing(goal)
+	var deployed := 0
+	for existing: Carrier in trucks:
+		if not existing.mobile: deployed += 1
+	# На окраине разводим подкрепления по глубине доступных улиц.
+	for k: int in 16:
+		var slot := (k+trucks.size()%4)%4 + (k/4)*4
+		var dir := Vector3.FORWARD.rotated(Vector3.UP,slot*PI*.5)
+		var stop := cross-dir*(15+17*(slot/4))+dir.cross(Vector3.UP)*2.
 		var occupied := false
 		for other: Carrier in trucks:
 			if other.destination.distance_to(stop)<8: occupied = true
@@ -416,6 +439,7 @@ func _response(dt: float) -> void:
 			if not game.ride._clear_space(start+Vector3.UP*1.7,Vector3(3,2.5,7),atan2(dir.x,dir.z)): continue
 			var truck := Carrier.new()
 			add_child(truck)
-			truck.build(self,start,stop,last_seen)
+			truck.mobile = deployed>=RULES.landing_teams
+			truck.build(self,start,stop,goal)
 			trucks.append(truck)
 			return

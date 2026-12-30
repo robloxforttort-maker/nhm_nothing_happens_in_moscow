@@ -93,7 +93,7 @@ func run() -> void:
 	dept.level = 2
 	check(dept.truck_limit()==2,"regional truck quota")
 	dept.level = 3
-	check(dept.truck_limit()==4,"federal truck quota")
+	check(dept.truck_limit()==8,"federal truck quota")
 	dept.last_seen = Vector3(2,0,40)
 	dept._response(.02)
 	check(dept.trucks.size()==1 and game.traffic.hidden(dept.trucks[0].car.position),"truck dispatched outside view")
@@ -113,20 +113,22 @@ func run() -> void:
 		fighter.actor.health.apply_damage(HealthComponent.Part.HEAD,DamageInfo.new(28,fighter.actor.position,Vector3.FORWARD))
 		check(fighter.actor.rig.fallen,"second contact unprotected")
 		player.camera.rotation.x = -1.5
-		for i: int in 4:
+		for i: int in 8:
 			dept.truck_delay = 0
 			dept._response(.02)
-		check(dept.trucks.size()==4,"four distinct federal approaches")
+		check(dept.trucks.size()==8,"eight federal carriers")
 		for transport: Militia.Carrier in dept.trucks:
-			if transport.crew==0:
+			if transport.crew==0 and not transport.mobile:
 				transport.stop()
 				transport.unload()
 		check(dept.headcount()>=20 and dept.headcount()<=28,"federal deployment within officer limit")
 		truck._damage("Truck",DamageInfo.new(230,truck.car.position,Vector3.UP),Vector3.UP)
-		dept._response(59.)
+		truck.age = 58.98
+		dept._response(.02)
 		check(dept.trucks.has(truck),"no early truck replacement")
-		dept._response(1.1)
-		check(not dept.trucks.has(truck) and dept.trucks.size()==4,"replace lost truck after sixty seconds")
+		truck.age = 59.99
+		dept._response(.02)
+		check(not dept.trucks.has(truck) and dept.trucks.size()==8,"replace lost truck after sixty seconds")
 	game.start(false)
 	player.position = Vector3(16,.08,42.5)
 	var cashier: StreetActor = game.shift.staff[1]
@@ -135,6 +137,7 @@ func run() -> void:
 	check(game.shift.buttons[0].position.y<1.08 and not game.militia.pending.is_empty(),"panic alarm dispatch")
 	await frames(205)
 	check(cashier.position.x>24,"cashier takes rear exit")
+	await pursuit_cases()
 	game.session.in_play = false
 	for voice: AudioStreamPlayer3D in game.find_children("*","AudioStreamPlayer3D",true,false):
 		voice.stop()
@@ -145,3 +148,64 @@ func run() -> void:
 	game.free()
 	print("RESPONSE PASSED" if failures==0 else "FAILED: %d"%failures)
 	quit(1 if failures else 0)
+
+func pursuit_cases() -> void:
+	game.start(false)
+	await frames(5)
+	var dept: Militia = game.militia
+	var ride: Ride = game.ride
+	dept.level = 1
+	dept.last_seen = Vector3(0,0,-160)
+	dept.ping = 15
+	game.player.camera.rotation.x = -1.5
+	await frames(100)
+	check(dept.pending.is_empty() and dept.teams.size()==2 and dept.trucks.is_empty(),"district patrols search without calls")
+	var patrol := dept.teams.back() as RoadCar
+	var first := patrol.car.position
+	await frames(90)
+	check(first.distance_to(patrol.car.position)>1 and not patrol.ramming,"moving search without district ramming")
+	var hunt := dept.pursuit
+	check(hunt.waypoint(Vector3(2,0,167),Vector3(138,0,100))==Vector3(0,0,100),"turn via intersection")
+	ride.car.position = Vector3(2,.425,142)
+	ride.car.rotation.y = 0
+	ride._seat(true)
+	dept.level = 3
+	dept.last_seen = Vector3(-150,0,-200)
+	await frames(8)
+	check(hunt.focus.distance_to(ride.car.position)<15,"federal search reacquires new district")
+	var prior := hunt.focus
+	ride.car.position = Vector3(2,.425,-135)
+	await frames(156)
+	check(hunt.focus.distance_to(prior)>220 and hunt.focus.distance_to(ride.car.position)<18,"pursuit crosses districts without a call")
+	# Изолируем один реальный заезд от остального потока и случайных столкновений.
+	game.start(false)
+	await frames(4)
+	dept = game.militia
+	dept.set_physics_process(false)
+	dept.level = 3
+	hunt = dept.pursuit
+	ride.car.position = Vector3(102,.425,-135)
+	ride.car.rotation.y = 0
+	ride._seat(true)
+	await frames(6)
+	hunt.update(dept,.02)
+	var test_car := Militia.Carrier.new()
+	dept.add_child(test_car)
+	var goal := ride.car.position.slide(Vector3.UP)
+	test_car.build(dept,goal+Vector3.BACK*17,goal,goal)
+	ride.car.linear_velocity = Vector3.BACK*4.
+	for tick: int in 180:
+		await physics_frame
+		test_car.advance(1./60.)
+		if hunt.impacts>0: break
+	check(hunt.impacts==1,"moving truck bumper contact applies impulse")
+	check(hunt.ram_delay>0 and not hunt.bump(ride,test_car.car,10,test_car.audio,3.55),"contact cooldown")
+	await frames(2)
+	check(ride.car.linear_velocity.z<-.5,"sedan displaced by impact")
+	ride._seat(false)
+	hunt.ram_delay = 0
+	check(not hunt.bump(ride,test_car.car,10,test_car.audio,3.55),"no ramming after exit")
+	dept.set_physics_process(true)
+	dept.close_case("Проверка")
+	await frames(4)
+	check(hunt.previous==0 and not dept.gai.mobile.ramming,"closed case ends pursuit")

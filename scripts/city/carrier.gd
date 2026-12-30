@@ -1,4 +1,5 @@
 extends Node3D
+const Trim := preload("res://scripts/city/truck_trim.gd")
 const Art := preload("res://scripts/city/field_art.gd")
 const RULES := preload("res://resources/response.tres")
 var car := AnimatableBody3D.new()
@@ -15,6 +16,11 @@ var crew := 0
 var beacon: MeshInstance3D
 var station: Node
 var blocked := 0.
+var mobile := false
+var diverted := false
+var pace := 0.
+var cooldown := 0.
+var stopped_time := 0.
 
 func box(x: float,y: float,z: float,w: float,h: float,d: float,tint: String) -> MeshInstance3D:
 	var piece := ServiceArt.block(car,Vector3(x,y,z),Vector3(w,h,d),tint)
@@ -54,7 +60,7 @@ func build(dept: Node, start: Vector3, stop: Vector3, point: Vector3) -> void:
 	box(0,2.91,1.37,2.34,.13,4.22,"747354")
 	for side: int in [-1,1]:
 		box(side*1.135,2.19,1.37,.07,1.43,4.22,"747354")
-	Art.round_part(car,Vector3(0,2.84,1.38),Vector3(2.39,.76,4.34),"77795a")
+
 	box(0,1.43,-1.38,2.11,.88,1.38,olive)
 	box(0,2.13,-1.38,1.98,.71,1.29,"344451")
 	box(0,2.52,-1.38,2.16,.127,1.43,olive)
@@ -77,10 +83,7 @@ func build(dept: Node, start: Vector3, stop: Vector3, point: Vector3) -> void:
 			wheels.append(wheel)
 			Art.round_part(car,Vector3(s*1.243,.57,z),Vector3(.61,.076,.61),olive,true)
 			Art.round_part(car,Vector3(s*1.291,.57,z),Vector3(.265,.062,.265),dark,true)
-			for i: int in 18:
-				var angle := i*TAU/18
-				ServiceArt.block(wheel,Vector3(sin(angle)*.493,0,cos(angle)*.493),Vector3(.083,1.02,.054),"282a29").rotation.y = angle
-		Art.round_part(car,Vector3(s*.96,1.19,-3.31),Vector3(.266,.266,.122),"d4cdae")
+			Trim.tread(wheel,s)
 		box(s*.94,1.003,3.513,.225,.125,.058,"ae3124")
 		var hinge := Node3D.new()
 		car.add_child(hinge)
@@ -99,6 +102,7 @@ func build(dept: Node, start: Vector3, stop: Vector3, point: Vector3) -> void:
 	var mat := beacon.material_override as StandardMaterial3D
 	mat.emission = Color("2069ff")
 	mat.emission_enabled = true
+	Trim.build(car,doors)
 
 func _damage(_id: String, info: DamageInfo, _normal: Vector3) -> void:
 	integrity -= info.amount
@@ -120,21 +124,68 @@ func advance(dt: float) -> void:
 	if disabled: return
 	beacon.material_override.emission_energy_multiplier = 2.+sin(age*16)*2
 	if parked: return
+	var ride: Ride = station.game.ride
+	var hunt: RefCounted = station.pursuit
+	stopped_time = stopped_time+dt if ride.seated and ride.car.linear_velocity.length()<1. else 0.
+	if not mobile and stopped_time>1.5 and car.position.distance_to(ride.car.position)<17:
+		stop()
+		unload()
+		return
+	var chase: bool = station.level==3 and ride.seated and not ride.boarding and (not mobile or stopped_time<1.5)
+	cooldown -= dt
+	var goal := destination
+	if chase or objective.distance_to(hunt.focus)>45.: diverted = true
+	if mobile or diverted:
+		objective = hunt.focus
+		var slot: int = station.trucks.find(self)
+		var target: Vector3 = objective
+		if mobile and not chase:
+			var axis := Vector3.RIGHT.rotated(Vector3.UP,(slot+hunt.sweep/6)*PI*.5)
+			target = (RoadSignals.crossing(objective)+axis*43.).clamp(Vector3(-236,0,-236),Vector3(236,0,236))
+		if chase and car.position.distance_to(ride.car.position)<34:
+			target = ride.car.position+ride.car.linear_velocity.limit_length(18)*.17
+		goal = hunt.waypoint(car.position,target)
+		if chase and target.distance_to(goal)<5: goal = target
+		if mobile and not chase and car.position.distance_to(target)<6:
+			goal = target
+	goal.y = 0
+	var heading := car.position.direction_to(goal)
+	var angle := atan2(-heading.x,-heading.z)
+	var gap := absf(angle_difference(car.rotation.y,angle))
+	var desired := RULES.truck_speed if chase or mobile else 13.
+	if gap>.38: desired = 4. if gap<1.5 else 0.
+	if mobile and not chase and car.position.distance_to(goal)<4: desired = 0.
+	car.rotation.y = rotate_toward(car.rotation.y,angle,dt*1.47)
 	var ahead := -car.basis.z
-	var ray := PhysicsRayQueryParameters3D.create(car.position+Vector3.UP,car.position+Vector3.UP+ahead*5,3,[car.get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	if hit:
-		blocked += dt
-		if hit.collider is StreetActor: hit.collider.panic(car.position,false)
-	else:
-		blocked = 0
-		car.position = car.position.move_toward(destination,dt*12)
-		for wheel: Node3D in wheels: wheel.rotate_object_local(Vector3.UP,dt*21)
-	if blocked>1.35 or car.position.distance_to(destination)<.5:
+	var space := get_world_3d().direct_space_state
+	var brake := cooldown>0
+	for side: float in [0.,-1.,1.]:
+		var front := car.position+Vector3.UP*.67+car.basis.x*side
+		var ray := PhysicsRayQueryParameters3D.create(front,front+ahead*(4.+pace*.48),3,[car.get_rid()])
+		var hit := space.intersect_ray(ray)
+		if not hit: continue
+		if chase and hit.collider==ride.car and hunt.ram_delay<=0:
+			if hunt.bump(ride,car,pace,audio,3.55):
+				cooldown = 1.1
+				brake = true
+			continue
+		brake = true
+		if hit.collider is StreetActor and blocked<.01: hit.collider.panic(car.position,false)
+		break
+	blocked = blocked+dt if brake else 0.
+	pace = 0. if brake else move_toward(pace,desired,dt*6.)
+	car.position += ahead*pace*dt
+	audio.engine.volume_db = -12.
+	audio.engine.pitch_scale = .53+pace*.041
+	audio.tires.volume_db = linear_to_db(maxf(.0001,pace*.009))
+	for wheel: Node3D in wheels: wheel.rotate_object_local(Vector3.UP,dt*pace/.56)
+	var final_stop: Vector3 = hunt.road(objective) if diverted else destination
+	if not mobile and not chase and (blocked>1.35 or car.position.distance_to(final_stop)<4):
 		stop()
 		unload()
 
 func unload() -> void:
+	if crew>0: return
 	audio.effect("door")
 	for i: int in 3:
 		doors[i].create_tween().tween_property(doors[i],"rotation",Vector3(1.6,0,0) if i==2 else Vector3(0,1.26 if i else -1.26,0),.44)
